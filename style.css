@@ -100,6 +100,7 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter, #credit
 /* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch.
    --p is how far the sheet is up (see sheet.mjs): each side of it goes from where the
    card has it (--r) to where the open sheet has it (--o). */
+@keyframes unfold { from { grid-template-rows: 0fr; opacity: 0 } }
 @property --p { syntax: '<number>'; inherits: true; initial-value: 0 }
 @media (max-width: 760px), (max-height: 480px) {
   :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)); --foot: calc(14px + env(safe-area-inset-bottom, 0px)); --card: 440px; --rl: max(var(--left), (100vw - var(--card)) / 2); --rw: min(100vw - var(--left) - var(--right), var(--card)); --ow: min(100vw, 560px); --ol: calc((100vw - var(--ow)) / 2); --of: 0px }
@@ -121,9 +122,14 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter, #credit
   .sh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)) }
   .sh-body h2 { display: flex; justify-content: space-between; padding: 6px 2px 7px; font-size: 13px; line-height: 18px; color: var(--dim) } .sh-body h2 strong { font-weight: 600; color: var(--ink) }
   .sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-bottom: 6px } .sh-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px }
-  .sh-grid .thumb { aspect-ratio: auto; height: 60px; border-radius: 12px } .sh-grid.two .thumb { height: 78px } .sh-grid .tile .name { padding: 6px 0 0; font-size: 13px; line-height: 18px; text-align: center; letter-spacing: -.01em } .sh-grid:not(.two) .tile:nth-child(5) { grid-column: span 2 }
-  .sh-body .menu { width: auto; margin-inline: -6px } .sh-body .menu button { gap: 14px; padding: 6px 12px 6px 6px; border-radius: 16px } .sh-body .menu .thumb { width: 82px; height: 58px; border-radius: 11px } .sh-body .menu small { font-size: 13px; line-height: 17px; text-wrap: pretty }
-  .sh-body .strip { height: 84px } .sh-none { padding: 14px 2px; color: var(--dim) }
+  .sh-grid .thumb { aspect-ratio: auto; height: 60px; border-radius: 12px } .sh-grid.two .thumb { height: 78px } .sh-grid .tile .name { padding: 6px 0 0; font-size: 13px; line-height: 18px; text-align: center; letter-spacing: -.01em } .sh-grid .wide { grid-column: span 2 }
+  .sh-tray { grid-column: 1 / -1; display: grid; grid-template-rows: 1fr; margin: 1px 0 4px } .sh-tray.new { animation: unfold .34s var(--out) } .sh-tray > div { position: relative; min-height: 0; overflow: hidden; padding-top: 7px }
+  .sh-tray > div::before { content: ''; position: absolute; top: 0; left: calc(var(--x) - 8px); width: 16px; height: 7px; background: var(--fill); clip-path: polygon(50% 0, 100% 100%, 0 100%) }
+  .sh-kinds { padding: 11px 10px 12px; border-radius: 16px; background: var(--fill) } .sh-kinds h3 { padding: 0 4px 7px; font-size: 13px; line-height: 18px; font-weight: 600 } .sh-kinds p { padding: 8px 4px 0; font-size: 13px; line-height: 17px; color: var(--dim); text-wrap: pretty } .sh-kinds .sh-none { padding: 0 4px } .sh-kinds > h3:not(:first-child) { padding-top: 14px }
+  .sh-species { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px } .sh-species button { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px; border-radius: 12px; font-size: 14px; line-height: 17px; transition: background-color .15s } .sh-species .thumb { flex: none; width: 52px; height: 38px; border-radius: 8px } .sh-species button > span:last-child { min-width: 0; overflow-wrap: break-word }
+  .sh-species [aria-checked=true] { background: var(--knob); box-shadow: 0 1px 3px rgb(10 14 24 / .16), 0 0 0 .5px rgb(10 14 24 / .08); font-weight: 600 }
+  .sh-vars { display: flex; flex-wrap: wrap; gap: 6px } .sh-vars button { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; box-shadow: inset 0 0 0 1px light-dark(rgb(20 22 28 / .2), rgb(255 255 255 / .24)); transition: background-color .15s, color .15s } .sh-vars svg { display: none; margin: 0 5px 0 -5px } .sh-vars [aria-checked=true] { background: var(--ink); color: var(--solid); box-shadow: none } .sh-vars [aria-checked=true] svg { display: block }
+  .sh-body .strip { height: 84px }
   .menu.named { width: 220px; font-size: 15px } .menu.named button { min-height: 46px; padding: 0 12px }
 
   .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(var(--foot) + var(--low, 80px) + 16px) } .sheeted :is(.scale, .meter) { visibility: hidden }

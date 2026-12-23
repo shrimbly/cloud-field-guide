@@ -141,7 +141,7 @@ export const everyLook = () => {
 export const varietyNames = () => api.state.varieties.map(v => VARIETIES[v].name).join(', ')
 
 // A picture of a cloud that follows the light and variation on show.
-function thumb(look, onEnd) {
+export function thumb(look, onEnd) {
   const box = el('<span class="thumb"><img alt="" draggable="false"></span>'), img = box.firstChild
   const update = () => shot(img, typeof look === 'function' ? look() : look)
   update(); onEnd(api.watch(update))
