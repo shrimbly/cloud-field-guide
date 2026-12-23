@@ -97,7 +97,9 @@ export function createScaleBar(root) {
   const bar = root.querySelector('i'), text = root.querySelector('span')
   return (pose, height) => {
     const px = height / (2 * Math.tan(pose.fov * Math.PI / 360) * pose.distance)
-    const size = [10, 5, 2, 1, .5, .2, .1].find(k => k * px <= (small.matches ? 110 : 170)) ?? .1
+    // In a wide window it stands beside the dock (see style.css), and has what is left there.
+    const room = small.matches ? 110 : innerWidth < 1420 ? 170 : Math.min(170, (innerWidth - 1120) / 2 - 68)
+    const size = [10, 5, 2, 1, .5, .2, .1].find(k => k * px <= room) ?? .1
     bar.style.width = `${(size * px).toFixed(1)}px`
     const label = size < 1 ? `${size * 1000} m` : `${size} km`
     if (text.textContent !== label) text.textContent = label

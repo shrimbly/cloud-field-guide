@@ -112,7 +112,7 @@ let area = [0, 1], edges
 function measureArea() {
   // Not where the picture is now, but where it is with the sheet of a phone at rest.
   const box = name => [...document.querySelectorAll(name)].map(e => e.getBoundingClientRect()).find(r => r.height)
-  const top = sky.parentNode.offsetTop, height = sky.clientHeight, row = box('.dk-sub, .sh-rest')
+  const top = sky.parentNode.offsetTop, height = sky.clientHeight, row = box('.dk-bar, .sh-rest')
   // On a phone, words on the sky keep between the tools and the scale bar.
   const tools = box('.sh-more')
   edges = tools?.height && row?.height ? [tools.bottom + 8 - top, row.top - 36 - top] : undefined

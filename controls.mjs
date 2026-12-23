@@ -33,29 +33,11 @@ const ACTIONS = {
   full: {tip: () => 'Full screen', key: 'F', run: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})},
   hide: {tip: () => 'Hide controls', key: 'H', run: () => setBare(!document.body.classList.contains('bare'))}
 }
-// A row of icon buttons that keeps itself current.
-export function tools(names, onEnd) {
-  const row = el('<div class="tools" role="toolbar" aria-label="View"></div>')
-  const all = names.map(name => {
-    const a = ACTIONS[name], b = el(`<button data-tool="${name}">${ICON[name]}</button>`)
-    b.onclick = a.run
-    row.append(b)
-    return () => {
-      b.setAttribute('aria-label', b.dataset.tip = a.tip())
-      if (a.key) b.dataset.key = a.key
-      if (a.icon) b.innerHTML = a.icon()
-      if (a.pressed) b.setAttribute('aria-pressed', a.pressed())
-    }
-  })
-  const update = () => all.forEach(f => f())
-  update(); onEnd(api.watch(update))
-  return row
-}
-// The same tools as a list with names.
+// The tools as a list with names.
 export const toolMenu = names => () => {
   const root = el('<div class="menu named" role="menu"></div>')
   for (const name of names) {
-    const a = ACTIONS[name], b = el(`<button role="menuitem">${a.icon ? a.icon() : ICON[name]}<span class="label">${a.tip()}</span></button>`)
+    const a = ACTIONS[name], b = el(`<button role="menuitem">${a.icon ? a.icon() : ICON[name]}<span class="label">${a.tip()}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}</button>`)
     b.onclick = () => { closePop(); a.run() }
     root.append(b)
   }
@@ -157,18 +139,18 @@ export function tile({name, look, run}, onEnd, isOn, role = 'radio') {
 // ---- Popovers: one at a time, grown from the control that opened them -------------
 let shut = null
 export const closePop = () => shut?.()
-export function pop(from, build, {side = 'below', align = 'start'} = {}) {
+export function pop(from, build, {side = 'below', align = 'start', over = from} = {}) {
   if (shut?.from === from) return shut()
   shut?.()
   const ends = [], app = document.querySelector('#app'), box = el(`<div class="pop panel" tabindex="-1"></div>`)
   box.append(build(f => ends.push(f)))
   app.append(box)
   const place = () => {
-    const a = app.getBoundingClientRect(), r = from.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, m = 10, gap = 8
+    const a = app.getBoundingClientRect(), r = from.getBoundingClientRect(), o = over.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, m = 10, gap = 8
     const clampX = x => Math.max(m, Math.min(a.width - w - m, x)), clampY = y => Math.max(m, Math.min(a.height - h - m, y))
     let x, y
-    x = clampX(align === 'end' ? r.right - a.left - w : align === 'center' ? r.left - a.left + r.width / 2 - w / 2 : r.left - a.left)
-    y = clampY(side === 'above' ? r.top - a.top - h - gap : r.bottom - a.top + gap)
+    x = clampX(align === 'end' ? o.right - a.left - w : align === 'center' ? r.left - a.left + r.width / 2 - w / 2 : r.left - a.left)
+    y = clampY(side === 'above' ? o.top - a.top - h - gap : o.bottom - a.top + gap)
     box.style.left = `${x}px`; box.style.top = `${y}px`
     box.style.transformOrigin = `${r.left - a.left + r.width / 2 - x}px ${side === 'above' ? h : 0}px`
   }
@@ -204,6 +186,20 @@ export function menu(list, {multi = false} = {}) {
     root.append(...rows); arrows(root)
     const mark = () => { const now = list(); rows.forEach((b, i) => b.setAttribute('aria-checked', !!now.find(n => n.id === items[i].id)?.on)) }
     mark(); onEnd(api.watch(mark))
+    return root
+  }
+}
+// The same choices as pictures. What each one is comes up as a tooltip.
+export function picks(list, {multi = false, label} = {}) {
+  return onEnd => {
+    const items = list(), root = el(`<div class="picks" role="${multi ? 'group' : 'radiogroup'}" aria-label="${label}"></div>`)
+    root.style.setProperty('--n', items.length); root.classList.toggle('many', items.length > 8)
+    for (const x of items) {
+      const b = tile(x, onEnd, () => !!list().find(i => i.id === x.id)?.on, multi ? 'checkbox' : 'radio')
+      b.dataset.tip = x.form; b.setAttribute('aria-description', x.form)
+      root.append(b)
+    }
+    arrows(root)
     return root
   }
 }
