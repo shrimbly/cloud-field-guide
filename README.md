@@ -1,0 +1,58 @@
+# Cloud Field Guide
+
+**Built on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by [Lovis Odin](https://github.com/lovisdotio).** Lovis made the original real-time volumetric cloud renderer. Cloud Field Guide grew out of it, and the engine in `vendor/engine` is a modified copy of theirs, used under the MIT License.
+
+Cloud Field Guide is a browser for the clouds of the [WMO Cloud Atlas](https://cloudatlas.wmo.int/en/descriptions-of-clouds.html), drawn live in WebGL 2 over the real Wairarapa in New Zealand. Pick a cloud, then its species, varieties, supplementary features and accessory clouds.
+
+## Run it
+
+```sh
+npm run serve
+```
+
+Open http://127.0.0.1:8771/ . There is no build step and nothing to install. `npm test` runs the engine's tests.
+
+## Use it
+
+* The **dock** shows every cloud as a live picture, from high to low. Pick one to fly to it.
+* **Species** sit just above the dock. Pick one. **Varieties** opens beside them, for clouds that have any. Choose as many as fit; translucidus and opacus replace each other.
+* The **information button** beside them shows the WMO Cloud Atlas photo of what you picked last. Click it to open that page of the Atlas. The photos belong to their photographers and load from the Atlas with a credit. Its [terms](https://cloudatlas.wmo.int/en/copyright.html) allow links, but photos only for personal, non-commercial use. `node scripts/make-atlas.mjs` rebuilds the list of pages in `atlas-data.mjs`.
+* **Supp. Features**, at the end of the dock, holds the supplementary features and accessory clouds of the Atlas, such as mamma, tuba and pileus. Each has one example, on a cloud that shows it well. The examples are listed in `homes` in the engine's `library.mjs`.
+* **Light**, at the end of the dock, opens the lighting rigs and a strip of the whole horizon. Drag the sun or moon along it. The bright part is what you see now.
+* On a **phone** (`screen.mjs` and the last part of `style.css`) the pictures take the whole width. Light, Shuffle and a menu with the other tools sit at the top. Light and Varieties open in the dock's place, so the cloud stays in view. Held sideways, only a slim row stays, and the name of the cloud opens the pictures. A tap on the information button opens the Atlas photo with a link.
+* The **altitude bar** shows how high the cloud on screen sits between the ground and 14 km. Hover over it for the numbers. The ruler button hides it with every other height and scale mark. Every view has a scale bar. Changing cloud backs away until both stand in one sky at true size, with height lines across the view, then flies to the new one. Only the camera moves: the new cloud fades in where it stands and the old one fades out. Layers run to the horizon at their real height, so a storm can be seen rising through them. Typical bases and scales are set in `altitude.mjs`.
+* Drag the sky to look around and scroll or pinch to zoom. Hold Shift and drag to move the sun.
+* Keys: Space pauses, R resets the view, N makes a new variation, S shows or hides the scale, F is full screen, H hides the controls.
+* The URL keeps the scene: `?cloud=stratocumulus&species=castellanus&variety=undulatus&lighting=gold&seed=18`. An example is `?feature=mamma`.
+
+## Volutus
+
+A volutus is a roll of true size, like the morning glory: about 130 km long and 1.2 km deep as stratocumulus, about 70 km and 400 m as altocumulus. The engine keeps it straight in its volume and bends it in the shaders (`course` in `volume.glsl`). It is too long to stand out of sight on a journey, so it forms, or evaporates, behind the other cloud.
+
+## Lightning
+
+Cumulonimbus capillatus and the supercell flicker now and then: a glow inside the cloud every eight to ten seconds, mostly with a bolt to the ground. There is none on journeys, in the Supp. Features examples, or with the system's reduced motion setting on. How often and how strong is set in the engine's `lightning.mjs`.
+
+## The ground
+
+The land under the clouds is the Wairarapa in New Zealand at its real size: the Tararua and Remutaka ranges, the plain with Masterton and the other towns, Lake Wairarapa, the rivers and the coast. Two maps cover it, one of 41 km around Masterton at 10 m a pixel and one of 147 km at 48 m. North of them the land goes on as its mirror image, and elsewhere the sea does. Heights count from the plain, 120 m above the sea.
+
+The app opens at `HOME` in `core.mjs`, looking north-west, on a cumulus humilis seen from low down (`OPEN`), with Rangitūmau, 605 m, below it and the Tararuas behind. The clouds and the land share one world and never move against each other: on a journey only the camera travels, and the new cloud stands where the flight finds it. `overview` in `world.mjs` places it beside the old one, and towards the middle of the map once the old one is more than 12 km from it. The bearing also lays a volutus along the valley, clear of the ranges.
+
+Every cloud on show throws its shadow on the land, and lamps come on in the towns at night. The land lies on a ball of 6371 km, so far hills sink below the horizon and the horizon bends from high up, by as much as it really does. The haze thins out with height. Hills hide the clouds behind them (`before` looks for cloud on each side of the land along the line of sight). `ground.mjs` draws it.
+
+The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC BY 4.0: New Zealand Contour-Interpolated 8m DEM (made by Geographx) and New Zealand 10m Satellite Imagery 2024-2025 (European Space Agency, Planet). The credit in the corner of the view has to stay. `crowns.png`, the close detail, comes from the older `scripts/make-ground.py`.
+
+## Files
+
+`core.mjs` holds the scene, camera and renders. `controls.mjs` has the interface parts and `dock.mjs` lays them out. `vendor/engine` is the cloud engine, with its own [reference](vendor/engine/README.md).
+
+On a journey the camera keeps one cloud in view at all times: `track` in `world.mjs` moves it straight across the screen as the camera backs away or closes in, and `overview` stands the pair close together, so their sizes compare. Neither moves: the new one fades in as the camera slows down, and the old one fades out before the camera closes in (`fades` in `core.mjs`). That is only between two clouds with sides: next to a layer, the camera itself finds the cloud and leaves it behind. The camera leaves as soon as a cloud is picked, and the new cloud is built a piece a frame (`warm` in the engine) on the way. When paused, drawing stops once the grain has settled.
+
+The small pictures in the dock and menus are shown from store: `thumbs.mjs` keeps what it has drawn in the browser, and `pictures/` holds the dock and the Varieties menus in every light. When the code that shapes or lights the clouds changes, the old pictures stay up while new ones are drawn, a few seconds after loading. After such a change, run `node scripts/make-pictures.mjs` so that nobody has to wait for that. It takes about a minute.
+
+## Licence and credits
+
+The code is under the [MIT License](LICENSE). The original Cloud Lab is copyright Lovis Odin, whose notice is also in [vendor/LICENSE](vendor/LICENSE).
+
+The MIT License does not cover the land maps in `ground/`, which are adapted from LINZ data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (see The ground), or the Cloud Atlas photos, which are not part of this repository and belong to their photographers.

@@ -1,0 +1,437 @@
+// Everything behind the interface: the scene and its URL, the camera, the
+// journeys between clouds, the renders and their thumbnails. The controls reach
+// it only through `api`.
+import {clouds, lighting, scene, frame, classification, resolve, varietiesFor, given, homes, marks, clash, genera, exclusive as EXCLUSIVE,
+  species as SPECIES, varieties as VARIETIES, features as FEATURES} from './vendor/engine/index.mjs'
+import {altitudeOf, lit, scaleOf, skyAt} from './altitude.mjs'
+import {shapeReady} from './vendor/engine/shapes.mjs'
+import {createLayer, createStage} from './stage.mjs'
+import {blend, eyeOf, fit, glide, isLayer, isRoll, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
+import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
+import {placeOf} from './ground.mjs'
+import {createPointer} from './pointer.mjs'
+import {small} from './screen.mjs'
+import {showPicture, workOnPictures} from './thumbs.mjs'
+export {clouds, lighting, genera, SPECIES, VARIETIES, FEATURES, varietiesFor, altitudeOf}
+
+// Atlas levels (étages), in the Atlas's own order.
+export const LEVELS = [
+  ['High', ['cirrus', 'cirrocumulus', 'cirrostratus']],
+  ['Middle', ['altocumulus', 'altostratus', 'nimbostratus']],
+  ['Low', ['stratocumulus', 'stratus', 'cumulus', 'cumulonimbus']]
+]
+// Families that are scenes of a genus rather than the genus itself. The engine's
+// 'sea' is not offered: it was stratocumulus stratiformis over again, from above.
+export const scenesOf = g => Object.keys(clouds).filter(id => id !== g && id !== 'sea' && clouds[id].taxon?.genus === g)
+export const genusOf = id => clouds[id].taxon.genus
+export {EXCLUSIVE}
+// Supplementary features and accessory clouds belong to a cloud, so each has one
+// example: the cloud that shows it best, with whatever else that cloud usually has.
+export const EXAMPLES = Object.fromEntries(Object.keys(FEATURES).sort((a, b) => !!FEATURES[a].accessory - !!FEATURES[b].accessory).map(id => {
+  const [cloud, species, company = given(cloud, species)] = homes[id]
+  return [id, {cloud, species: species ?? undefined, varieties: [], features: [...company.filter(f => f !== id && !clash(f, id)), id], example: id}]
+}))
+const build = s => ({...scene(s), example: s.example})
+const $ = s => document.querySelector(s)
+const sky = $('#sky'), status = $('#status')
+
+// ---- State -----------------------------------------------------------------
+const q = new URLSearchParams(location.search)
+// Mamma were once a scene of their own. Old links open the example.
+if (q.get('cloud') === 'mammatus') { q.delete('cloud'); q.set('feature', 'mamma') }
+// The sea of clouds was a scene too. Old links open the cloud it was made of.
+if (q.get('cloud') === 'sea') q.set('cloud', 'stratocumulus')
+let state = build({
+  cloud: q.get('cloud') ?? 'cumulus', lighting: q.get('lighting') ?? 'alpine', seed: +(q.get('seed') ?? 18),
+  species: q.get('species') || undefined, varieties: (q.get('variety') || '').split(',').filter(Boolean),
+  ...EXAMPLES[q.get('feature')]
+})
+// 'High altitude' reads as a place next to an altitude bar. It is a bright, clear day.
+export const lightName = id => id === 'alpine' ? 'Clear day' : lighting[id].name
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches
+let yaw = 0, pitch = 0, zoom = 1, base
+
+function set(next, {keepCamera = false} = {}) {
+  const before = state
+  const lightChanged = next.lighting && next.lighting !== state.lighting
+  const merged = {...state, ...next}
+  if (lightChanged) { delete merged.bearing; delete merged.elevation }
+  // Choosing a cloud leaves the examples, and it has the features it usually has.
+  if ('cloud' in next && !next.example) { delete merged.features; delete merged.example }
+  state = build(merged)
+  if ((resized(before, state) || reframed(before, state)) && !keepCamera) resetCamera()
+  const p = {...state.example ? {feature: state.example} : {cloud: state.cloud}, lighting: state.lighting, seed: state.seed}
+  if (!state.example && state.species && state.species !== clouds[state.cloud].taxon.species) p.species = state.species
+  if (state.varieties.length) p.variety = state.varieties.join(',')
+  try { history.replaceState(null, '', '?' + new URLSearchParams(p)) } catch {}
+  emit()
+}
+function sunOf(id) { const {bearing, elevation} = lighting[id]; return {bearing, elevation} }
+const aspect = () => (sky.clientWidth || innerWidth) / (sky.clientHeight || innerHeight)
+// Storms are met from near the ground, where their height is felt.
+const LOOK_UP = new Set(['cumulonimbus', 'supercell'])
+// Layers overhead are met with the horizon in view, so their height shows.
+const restPitch = () => resolve(state.cloud, state.species, marks(state)).gaze ?? (LOOK_UP.has(state.cloud) ? .2 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
+function resetCamera() { base = frame(state.cloud, aspect(), state.species, state.bearing ?? lighting[state.lighting].bearing, marks(state)); if (isLayer(state) && base.pitch > .28) base.fov = Math.max(62, base.fov)
+  // The app opens on a fair-weather cumulus, met from low over the plain and farther
+  // off than others, so that Rangitumau stands up on the horizon below it.
+  // On a tall screen the lens is wider instead of the eye farther back, or nearer
+  // hills would hide it.
+  if (overHill()) {
+    const {focus, distance} = resolve(state.cloud, state.species), far = distance * OPEN.far / Math.hypot(...base.position.map((v, i) => v - focus[i]))
+    base = {...base, pitch: OPEN.pitch, position: focus.map((v, i) => v + (base.position[i] - v) * far),
+      fov: 2 / rad * Math.atan(Math.tan(OPEN.fov * rad / 2) * Math.max(1, .95 / aspect()))}
+  }
+  yaw = base.yaw; pitch = restPitch(); zoom = 1 }
+const rad = Math.PI / 180, OPEN = {far: 1.6, pitch: .19, fov: 33, sky: .72}, overHill = () => state.cloud === 'cumulus' && state.species === 'humilis' && !marks(state).length
+let stage, layers, t = 0, last, meter, ruler, scaleBar, tags, pointer
+
+// ---- The journey between clouds ------------------------------------------------
+// Both clouds stand in one world at their real size. The camera backs away
+// until it holds the pair, over the ground they share, waits a moment, and
+// closes in on the new one. Only the camera moves. Clouds never do: one that is
+// not in view yet, or no longer, fades in or out where it stands.
+// Changes that keep the size only dissolve.
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const same = (a, b) => ['cloud', 'species', 'seed', 'lighting'].every(k => a[k] === b[k]) && marks(a).join() === marks(b).join()
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const ramp = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
+const ease = k => k * k * k * (k * (6 * k - 15) + 10)
+const TOWERS = ['cumulus', 'cumulonimbus']
+let here = {state, x: 0, z: 0, alt: altitudeOf(state)}   // the cloud on show and its place
+let trip = null, bar, sharpness = .72
+
+// The part of the picture that the controls leave free, from 0 at its top to 1.
+let area = [0, 1], edges
+function measureArea() {
+  const {top, height} = sky.getBoundingClientRect(), row = document.querySelector('.dk-sub')?.getBoundingClientRect()
+  // On a phone, words on the sky keep between the tools and the scale bar.
+  const tools = small.matches && document.querySelector('.dk-tools')?.getBoundingClientRect()
+  edges = tools?.height && row?.height ? [tools.bottom + 8 - top, row.top - 36 - top] : undefined
+  area = [(Math.max(0, -top) + 24) / height, ((row?.height ? row.top : innerHeight) - 16 - top) / height]
+}
+// The orbit camera of a cloud at rest, in world kilometres.
+function orbitPose(at, {far, tilt}, yaw, pitch, zoom) {
+  const {focus} = resolve(at.state.cloud, at.state.species, marks(at.state))
+  const d = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
+  const pose = {target: toWorld(focus, at), distance: d, yaw, pitch, fov: base.fov}
+  // Stay above the ground.
+  pose.target[1] += Math.max(0, .07 - eyeOf(pose)[1])
+  if (!tilt) return pose
+  const eye = eyeOf(pose), turned = {...pose, pitch: pitch + tilt}
+  return {...turned, target: eye.map((v, i) => 2 * v - eyeOf({...turned, target: eye})[i])}
+}
+// Fitting reads the whole shape, so it is done once for each view.
+let fitted = {}
+function restPose(at) {
+  const key = [at.state.cloud, at.state.species, at.state.seed, marks(at.state), base.position, base.fov, area].join('|')
+  if (fitted.key !== key) fitted = {key, ...fit(at, (far, tilt) => orbitPose(at, {far, tilt}, base.yaw, restPitch(), 1), overHill() ? [area[0], area[0] + (area[1] - area[0]) * OPEN.sky] : area)}
+  return orbitPose(at, fitted, yaw, pitch, zoom)
+}
+const SETTLED = 48              // frames until the grain has averaged out
+let shown = '', alike = 0
+let resting                     // the last pose drawn with nothing in motion
+// The order of the clouds in the dock and in the menus above it. What lies further
+// along comes in from the right, so going back is going back the way you came.
+const dock = LEVELS.flatMap(([, ids]) => ids), pick = (list, id) => Math.max(0, list.indexOf(id)) / 100
+const order = s => s.example ? dock.length + pick(Object.keys(EXAMPLES), s.example)
+  : dock.indexOf(genusOf(s.cloud)) + (genusOf(s.cloud) === s.cloud ? pick(clouds[s.cloud].variants?.species ?? [], s.species) : .5)
+function depart(now) {
+  const from = {...here}, to = {state, x: here.x, z: here.z, alt: altitudeOf(state)}
+  const g = genusOf(from.state.cloud), h = genusOf(state.cloud)
+  const changed = resized(from.state, state)
+  const far = !calm.matches && changed && (g !== h || TOWERS.includes(g) || isLayer(from.state) !== isLayer(state))
+  trip = {from, to, far, start: null, pose: resting, bar}
+  if (far) {
+    const w = overview(from, to, resting, restPose, aspect(), area, order(state) < order(from.state) ? -1 : 1)
+    Object.assign(to, {x: w.x, z: w.z})
+    Object.assign(trip, {wide: w.pose, tags: w.tags, edge: w.edge, plane: w.plane, front: w.front})
+    const time = (a, b) => clamp(1300 + 420 * Math.abs(Math.log(b / a)), 1600, 2400)
+    trip.out = time(trip.pose.distance, w.pose.distance)
+    // From one example to the next, the point is the feature, not the size.
+    trip.hold = from.state.example && state.example ? 350 : 1300
+    trip.back = time(w.pose.distance, restPose(to).distance) + 500
+    trip.total = trip.out + trip.hold + trip.back
+  } else trip.total = calm.matches ? 300 : changed || reframed(from.state, state) ? 900 : 450
+}
+
+function size(layer, k) {
+  const w = Math.round(sky.width * k), h = Math.round(sky.height * k)
+  if (layer.canvas.width !== w || layer.canvas.height !== h) { layer.canvas.width = w; layer.canvas.height = h }
+}
+let centre = [0, 0]             // where the Earth is level: below the cloud
+// The land and the clouds share one world and neither ever moves against the other:
+// only the camera travels. The app opens here, looking north-west over Rangitumau.
+const HOME = placeOf(1829.98, 5473.98, 325)
+const placeAt = ([x, z]) => { const [e, n, a] = HOME, c = Math.cos(a), s = Math.sin(a); return [e + x * c + z * s, n + z * c - x * s, a] }
+let air = {base: here.alt.base, top: here.alt.top}
+const SEEN = 70                 // how far a layer can be seen, km
+// edge: where a layer starts in z. front: where it meets another in x.
+function render(layer, at, pose, quality, scale, {edge = -1e4, torn = 0, front = 0, side = 0} = {}) {
+  layer.torn = torn
+  size(layer, scale)
+  layer.cut = [(edge - at.z) / at.alt.scale, (front - at.x) / at.alt.scale, side, (at.state.cloud === 'cirrostratus' ? SEEN * .8 : SEEN) / at.alt.scale]
+  layer.slab = slabOf(at.state, at.alt)
+  layer.height = Math.max(0, eyeOf(pose)[1])
+  layer.engine.draw(lit(at.state, 'viewer-sky', air.base, air.top, layer.height),
+    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, lightning: flicker(layer, at), ground: toScene([0, 0, 0], at)[1]})
+  return layer.canvas
+}
+// Storms have lightning while one is on show by itself, not on a journey, not in an
+// example that points something out, and never for someone who asked for less motion.
+function flicker(layer, {state: s}) {
+  const on = !trip && !calm.matches && !s.example
+  return layer.flicker = clamp((layer.flicker ?? 0) + (on ? .1 : -.1), 0, calm.matches ? 0 : 1)
+}
+const mixed = (a, b, k) => ({base: a.base + (b.base - a.base) * k, top: a.top + (b.top - a.top) * k})
+
+// Steady speed for the eye, gentle at both ends.
+const soft = k => k * k * (3 - 2 * k)
+// Once the camera has entered a layer (1) it has no edge any more.
+const edged = k => k >= 1 ? {} : {edge: trip.edge, torn: 1 - ramp(k, .72, 1)}
+
+function drawView(now) {
+  const due = !trip && !same(here.state, state)
+  // Leave as soon as the size of the new cloud is known. The rest of it is built
+  // piece by piece on the way.
+  if (due && layers.ready) {
+    const warm = layers.live[1].engine.warm(state)
+    if (warm || !calm.matches && shapeReady(state.cloud, state.seed, state)) depart(now)
+  }
+  if (!trip) {
+    // Dragging the sun changes the state without starting anything.
+    if (!due) here.state = state
+    // The camera already belongs to the new cloud.
+    const pose = due && resting ? resting : resting = restPose(here)
+    air = mixed(here.alt, here.alt, 0)
+    centre = [here.x, here.z]
+    // With nothing changing, as when paused, the picture is done after a while.
+    const now = JSON.stringify([here.state, pose, t, !!drag, sky.width, sky.height])
+    alike = now === shown ? alike + 1 : 0; shown = now
+    let c
+    if (alike < SETTLED || !stage.settled) {
+      c = render(layers.live[0], here, pose, drag ? 0 : 1, 1)
+      show([c, null], 0, pose, here.state)
+    }
+    bar = here.alt
+    meter(bar.base, bar.top); for (const f of frames) f(bar, pose)
+    annotate(pose, null, 0)
+    pointer(due ? null : here, pose, sky.clientWidth, sky.clientHeight, c, edges)
+    return
+  }
+  shown = ''
+  pointer(null)
+  const {from, to} = trip
+  // Another choice before the new cloud is there: go there instead, from here.
+  if (!trip.warm && trip.pose !== resting && !same(to.state, state) && !same(from.state, state)) {
+    trip = null; $('#meter').style.opacity = 1
+    drawView(now)
+    return
+  }
+  trip.start ??= now
+  // late: when the new cloud was ready to be drawn. It enters from then on.
+  if (!trip.warm && layers.live[1].engine.warm(to.state)) { trip.warm = true; trip.late = now - trip.start }
+  // The way out ends where the camera can wait for it.
+  if (!trip.warm && trip.far) trip.start = Math.max(trip.start, now - trip.out)
+  // A newer choice hurries this journey along rather than cutting it off.
+  if (!same(to.state, state) && !trip.rushed && resized(to.state, state)) { trip.rushed = true }
+  if (trip.rushed) trip.start -= 2 * (now - (trip.seen ?? now))
+  // Building volumes can stall a frame. Never jump over the gap.
+  else if (trip.seen && now - trip.seen > 60) trip.start += now - trip.seen - 17
+  // Keep the motion smooth on slower machines by drawing it a little softer.
+  const took = clamp(now - (trip.seen ?? now), 0, 60)
+  trip.pace = (trip.pace ?? 16) * .85 + took * .15
+  if (!trip.warm) trip.pace = 16
+  if (trip.pace > 24 && sharpness > .5 && now - (trip.eased ?? 0) > 250) { sharpness -= .11; trip.eased = now }
+  trip.seen = now
+  const ms = now - trip.start, [A, B] = layers.live
+  const came = (whole, least) => trip.warm ? clamp((ms - trip.late) / Math.max(least, whole - trip.late), 0, 1) : 0
+  const k = trip.far ? clamp(ms / trip.total, 0, 1) : came(trip.total, Math.min(450, trip.total))
+  const goal = same(to.state, state) || !resized(to.state, state) && !reframed(to.state, state) ? restPose(to) : (trip.goal ?? restPose(to))
+  trip.goal = goal
+  let pose, wide = 0
+  const shift = s => { centre = ['x', 'z'].map(d => from[d] + (to[d] - from[d]) * s) }
+  if (!trip.far) {
+    shift(k)
+    const e = ease(clamp(ms / trip.total, 0, 1))
+    pose = calm.matches ? null : blend(trip.pose, goal, e)
+    air = mixed(from.alt, to.alt, e)
+    const a = render(A, from, pose ?? trip.pose, 0, 1), b = trip.warm ? render(B, to, pose ?? goal, 0, 1) : null
+    const over = b ? ramp(k, .1, .9) : 0
+    show([a, b], b ? Math.max(.001, over) : 0, pose ?? goal, state, b ? [{...from, weight: 1 - over}, {...to, weight: over}] : [from])
+    pose ??= goal
+  } else {
+    const u = clamp(ms / trip.out, 0, 1), q = came(trip.out, 700), v = clamp((ms - trip.out - trip.hold) / trip.back, 0, 1)
+    const [la, lb] = [isLayer(from.state), isLayer(to.state)]
+    // The land keeps still while the camera waits.
+    shift(.5 * soft(q) + .5 * soft(v))
+    pose = v > 0 ? lb ? glide(trip.wide, goal, soft(v)) : track(trip.wide, goal, goal.target, soft(v))
+      : la ? glide(trip.pose, trip.wide, soft(u)) : track(trip.pose, trip.wide, trip.pose.target, soft(u))
+    wide = trip.hold < 1000 ? 0 : Math.min(ramp(u, .7, .95), ramp(q, .65, 1), 1 - ramp(v, .02, .18))
+    const sky0 = {base: 0, top: Math.max(from.alt.top, to.alt.top)}
+    air = v > 0 ? mixed(sky0, to.alt, soft(v)) : mixed(from.alt, sky0, soft(u))
+    let a = {}, b = {}
+    if (trip.front !== undefined) {
+      // Two layers at one level: each clears one side of the front between them, and
+      // at the end the new one forms on both.
+      a = {...edged(1 - u), front: trip.front, side: -ramp(q, .1, .8)}
+      b = {...edged(v), front: trip.front, side: 1 - ramp(v, .05, .6)}
+    } else {
+      a = edged(v > 0 ? 0 : 1 - u)
+      b = edged(v)
+    }
+    // The new cloud fades in as the camera backs away, and the old one fades out before
+    // the camera closes in. A roll is too long to miss: it forms and evaporates. Next to
+    // a layer the camera itself finds a cloud with sides and leaves it behind, so there
+    // only one that is ready late has to fade in.
+    const fades = [0, 0]
+    if (lb) fades[0] = 1 - ramp(q, .1, .8)
+    else if (la) fades[0] = 1 - ramp(ms - trip.late, 0, 400)
+    if (la) fades[1] = trip.front === undefined ? ramp(v, .02, .5) : ramp(v, .05, .6)
+    if (la || lb) { a.weight = 1 - fades[1]; b.weight = 1 - fades[0] }
+    else {
+      if (isRoll(to.state)) b.side = 1 - ramp(q, 0, .8); else fades[0] = 1 - ramp(q, .35, .95)
+      if (isRoll(from.state)) a.side = ramp(v, .15, .7); else fades[1] = ramp(v, .02, .36)
+      a.weight = 1 - (a.side ?? fades[1]); b.weight = 1 - (b.side ?? fades[0])
+    }
+    const rb = isRoll(to.state)
+    const A1 = render(A, from, pose, 0, sharpness, a)
+    const B1 = trip.warm ? render(B, to, pose, 0, sharpness, b) : null
+    // Whatever has sides stands in front of a layer, and a roll behind the rest.
+    show(la ? [A1, B1] : lb || rb ? [B1, A1] : [A1, B1], 0, pose, state, B1 ? [{...from, ...a}, {...to, ...b}] : [{...from, ...a}],
+      // By itself at either end, a cloud looks just as it does at rest.
+      ...(B1 ? [[1 - ramp(ms - trip.late, 0, 600), la && trip.front === undefined ? ramp(v, .35, .56) : ramp(v, .75, 1)], fades].map(k => la || !(lb || rb) ? k : k.reverse()) : []))
+  }
+  resting = pose
+  bar = mixed(trip.bar, to.alt, ease(clamp((k - .15) / .7, 0, 1)))
+  meter(bar.base, bar.top); for (const f of frames) f(bar, pose)
+  annotate(pose, trip, wide)
+  if (trip.far) {
+    // The bar steps aside for the flight and changes while it is away.
+    const p = ms / trip.total, seen = p < .5 ? 1 - ramp(ms, 0, 300) : ramp(ms, trip.total - 350, trip.total)
+    $('#meter').style.opacity = seen
+  }
+  if (k >= 1 && trip.warm) {
+    here = to
+    resting = goal
+    layers.live.reverse()
+    trip = null
+  }
+}
+// A variety or a feature can ask for a view of its own.
+const viewOf = s => { const {focus, distance, pitch, gaze} = resolve(s.cloud, s.species, marks(s)); return [focus, distance, pitch, gaze, scaleOf(s.cloud, s.species)].join() }
+const reframed = (a, b) => isLayer(a) !== isLayer(b) || viewOf(a) !== viewOf(b)
+const resized = (a, b) => a.cloud !== b.cloud || a.species !== b.species
+// under: what throws a shadow on the ground.
+function show(list, dissolve, pose, s = state, under = [here], alone, fades) {
+  const eye = eyeOf(pose)
+  stage.show(list, dissolve, {...pose, eye, centre, place: placeAt(centre)}, skyAt(s.lighting, air.base, air.top, eye[1]), s, under, alone, fades)
+}
+function annotate(pose, journey, wide) {
+  const w = sky.clientWidth, h = sky.clientHeight, eye = eyeOf(pose)
+  ruler(pose, eye, journey ? wide : 0, w, h, journey?.plane)
+  scaleBar(pose, h)
+  tags(journey, wide, p => project(pose, eye, p, w, h), nameOf)
+}
+const nameOf = s => { if (s.example) return `${FEATURES[s.example].name} on ${genera[genusOf(s.cloud)].name.toLowerCase()}`; const g = genera[genusOf(s.cloud)].name; return clouds[s.cloud].name === g ? [g, s.species].filter(Boolean).join(' ') : clouds[s.cloud].name }
+
+// ---- Pictures of the other clouds (see thumbs.mjs) ----------------------------
+export const shot = (img, opts) => showPicture(img, scene({seed: state.seed, lighting: state.lighting, ...opts}))
+
+// ---- Pointer ----------------------------------------------------------------
+// Dragging the sky orbits, and two fingers also zoom. The sun has its own control,
+// or hold Shift.
+let drag = null, apart = 0
+const held = new Map()
+const zoomBy = k => zoom = Math.max(.3, Math.min(3, zoom * k))
+// The middle of the fingers, and how far apart they are.
+function grip() {
+  const [a, b] = held.values()
+  apart = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0
+  drag = a ? b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a : null
+}
+sky.onpointerdown = e => { held.set(e.pointerId, [e.clientX, e.clientY]); grip(); sky.setPointerCapture(e.pointerId) }
+sky.onpointermove = e => {
+  if (!held.has(e.pointerId)) return
+  const [x, y] = drag ?? held.get(e.pointerId), gap = apart
+  held.set(e.pointerId, [e.clientX, e.clientY]); grip()
+  const dx = drag[0] - x, dy = drag[1] - y
+  if (gap > 10 && apart > 10) zoomBy(gap / apart)
+  if (e.shiftKey) api.sun(state.bearing + dx * .25, state.elevation - dy * .15)
+  // The near side of the cloud follows the pointer.
+  else { yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
+}
+sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip() }
+sky.addEventListener('wheel', e => { zoomBy(Math.exp(e.deltaY * .001)); e.preventDefault() }, {passive: false})
+
+// ---- What the controls may use ---------------------------------------------------
+const watchers = new Set(), frames = new Set()
+function emit() { for (const f of watchers) f() }
+const SCALE_KEY = 'cloud-field-guide-scale'
+let measured = true
+try { measured = localStorage.getItem(SCALE_KEY) !== 'off' } catch {}
+document.body.classList.toggle('plain', !measured)
+export const api = {
+  get state() { return state }, get yaw() { return yaw }, get paused() { return paused }, get measured() { return measured },
+  get travelling() { return !!trip || !same(here.state, state) }, set,
+  watch(f) { watchers.add(f); return () => watchers.delete(f) },
+  frame(f) { frames.add(f); return () => frames.delete(f) },
+  pickGenus: g => !state.example && state.cloud === g || set({cloud: g, species: undefined, varieties: []}),
+  pickSpecies(sp) { const g = genusOf(state.cloud); set({cloud: g, species: sp, varieties: state.cloud === g && !state.example ? state.varieties : []}) },
+  toggleVariety(v) {
+    const g = genusOf(state.cloud), vs = state.cloud === g ? state.varieties : []
+    // Translucidus and opacus replace each other rather than one blocking the other.
+    const rivals = EXCLUSIVE.filter(x => x.includes(v)).flat()
+    set({cloud: g, varieties: vs.includes(v) ? vs.filter(x => x !== v) : [...vs.filter(x => !rivals.includes(x)), v]})
+  },
+  pickExample: id => state.example === id || set(EXAMPLES[id]),
+  pickScene: id => set({cloud: id, species: undefined, varieties: []}),
+  sun(bearing, elevation) { state = {...state, bearing, elevation: Math.max(-2, Math.min(85, elevation))} },
+  holdSun(on) { drag = on ? [0, 0] : null },
+  shuffle: () => set({seed: Math.floor(Math.random() * 1000)}, {keepCamera: true}),
+  pause() { paused = !paused; emit() },
+  reset() { resetCamera(); state = {...state, ...sunOf(state.lighting)} },
+  measure() { measured = !measured; document.body.classList.toggle('plain', !measured); try { localStorage.setItem(SCALE_KEY, measured ? 'on' : 'off') } catch {}; emit() },
+  still() {}
+}
+
+// ---- Run --------------------------------------------------------------------
+export async function start() {
+  meter = createMeter($('#meter')); ruler = createRuler($('#ruler')); scaleBar = createScaleBar($('#scale')); tags = createTags($('#tags')); pointer = createPointer($('#pointer'), id => FEATURES[id].name)
+  try {
+    stage = createStage(sky)
+    layers = {live: [], ready: false}
+    layers.live[0] = await createLayer()
+    function resize() {
+      const w = sky.clientWidth, h = sky.clientHeight
+      const s = Math.min(devicePixelRatio, Math.sqrt(1e6 / (w * h)))
+      sky.width = Math.round(w * s); sky.height = Math.round(h * s)
+      const p = pitch, y = yaw, z = zoom
+      measureArea()
+      resetCamera(); pitch = p; yaw = y; zoom = z; shown = ''
+    }
+    new ResizeObserver(resize).observe(sky)
+    resize(); resetCamera(); emit()
+    status.hidden = true
+    api.still = () => {
+      if (trip || !same(here.state, state)) return
+      const [{canvas, engine}] = layers.live
+      engine.still(lit(state, 'viewer-sky', air.base, air.top, eyeOf(resting)[1]), {yaw: resting.yaw, pitch: resting.pitch, fov: resting.fov, position: toScene(eyeOf(resting), here)}, t, 16)
+      show([canvas, null], 0, resting)
+      sky.toBlob(b => Object.assign(document.createElement('a'), {
+        href: URL.createObjectURL(b), download: `cloud-field-guide-${state.cloud}-${classification(state).label.replace(/ /g, '-')}-${state.seed}.png`
+      }).click())
+    }
+    function tick(now) {
+      if (!paused) t += Math.min(.1, (now - (last ?? now)) / 1000)
+      last = now
+      drawView(now)
+      if (!drag && !trip && same(here.state, state)) workOnPictures()
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    // The journeys need a second renderer. The first cloud need not wait.
+    layers.live[1] = await createLayer()
+    layers.ready = true
+  } catch (e) { status.hidden = false; status.textContent = e.message }
+}

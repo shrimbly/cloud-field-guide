@@ -1,0 +1,12 @@
+{
+  "name": "cloud-field-guide",
+  "version": "0.1.0",
+  "description": "A live WebGL 2 browser for the clouds of the WMO Cloud Atlas, built on Cloud Lab by Lovis Odin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8771 --bind 127.0.0.1",
+    "test": "node --test vendor/tests/*.test.mjs"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,129 @@
+/* A quiet, neutral interface. The renders bring all the colour.
+   Floating panels: 18 px corners, 8 px padding, 10 px corners inside. */
+:root {
+  color-scheme: light dark;
+  --panel: light-dark(rgb(249 249 250 / .84), rgb(29 30 33 / .78));
+  --solid: light-dark(#fafafb, #232427);
+  --ink: light-dark(#17181a, #f5f5f6);
+  --dim: light-dark(rgb(23 24 26 / .66), rgb(245 245 246 / .64));
+  --fill: light-dark(rgb(20 22 28 / .07), rgb(255 255 255 / .1));
+  --press: light-dark(rgb(20 22 28 / .12), rgb(255 255 255 / .16));
+  --knob: light-dark(#fff, rgb(255 255 255 / .22));
+  --hair: light-dark(rgb(20 22 28 / .1), rgb(255 255 255 / .1));
+  --edge: light-dark(rgb(255 255 255 / .7), rgb(255 255 255 / .13));
+  --lift: 0 1px 2px rgb(10 14 24 / .1), 0 10px 32px rgb(10 14 24 / .2);
+  --out: cubic-bezier(.23, 1, .32, 1);
+  --spring: linear(0, .0085, .032 2%, .121 4.4%, .398 10%, .55 13.6%, .678 17.4%, .782 21.6%, .861 26.2%, .92 31.6%, .959 38%, .983 46.4%, .996 60%, 1);
+}
+*, ::before, ::after { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100% }
+body { margin: 0; overflow: hidden; background: #0c1018; color: var(--ink); font: 13px/18px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased }
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0 }
+button { cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none }
+button:disabled { cursor: default }
+:focus { outline: 0 } :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+h2, h3, p { margin: 0; font: inherit } svg, img, i { display: block } i { font-style: normal; flex: none } small { font-size: 12px }
+kbd { font: inherit; font-size: 12px; color: var(--dim) }
+
+/* Two fingers zoom the cloud, never the page. */
+#app { position: fixed; inset: 0; overflow: hidden; touch-action: pan-x pan-y }
+#stage, #view, #sky { position: absolute; inset: 0 } #stage { overflow: hidden; color: #fff } #sky { width: 100%; height: 100%; cursor: grab; touch-action: none } #sky:active { cursor: grabbing }
+#status { position: absolute; top: 50%; left: 50%; translate: -50% -50% }
+#restore { position: absolute; display: none; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; width: 36px; height: 36px; place-items: center; border-radius: 12px; background: var(--panel); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--lift) }
+.bare #restore { display: grid } .bare #ui { display: none }
+
+/* Marks on the sky */
+.ruler, .tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; font-variant-numeric: tabular-nums } .tags { right: 48px }
+.ruler div { position: absolute; top: 0; left: 0; width: 100%; height: 0; display: flex; align-items: center; transition: opacity .2s } .ruler i { width: 100vw; margin-right: -100vw; height: 1px; background: rgb(255 255 255 / .22) }
+.ruler span { font-size: 12px; padding: 1px 8px; border-radius: 8px; background: rgb(12 22 42 / .5); margin: 0 60px 0 auto; translate: 0 -10px }
+.tags div { position: absolute; top: 0; left: 0; text-align: center; white-space: nowrap; padding: 6px 12px 7px; border-radius: 12px; background: rgb(12 22 42 / .52) } .tags strong { display: block; font-size: 14px; font-weight: 600 }
+.scale { position: absolute; right: 52px; bottom: 20px; font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; display: grid; justify-items: end; gap: 6px; filter: drop-shadow(0 0 3px rgb(8 16 32 / .7)) } .scale i { height: 5px; border: 1.25px solid #fff; border-top: 0 }
+#credit { position: absolute; left: 22px; bottom: 20px; font-size: 11px; line-height: 1; color: rgb(255 255 255 / .8); text-decoration: none; filter: drop-shadow(0 0 3px rgb(8 16 32 / .7)) } #credit:is(:hover, :focus-visible) { color: #fff; text-decoration: underline }
+.meter { position: absolute; right: 22px; bottom: 20px; width: 5px; border-radius: 3px; background: rgb(12 22 42 / .42); box-shadow: 0 0 0 1px rgb(255 255 255 / .16) } .meter::before { content: ''; position: absolute; inset: -14px -18px } .meter i { position: absolute; left: 0; right: 0; border-radius: 3px; background: #fff }
+.meter p { position: absolute; right: 16px; padding: 7px 12px 8px; border-radius: 12px; color: var(--ink); background: var(--solid); box-shadow: var(--lift); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transform: translate(4px, 50%); transition: opacity .15s, transform .15s var(--out) }
+.meter:is(:hover, :focus, .told) p { opacity: 1; transform: translate(0, 50%) } #view:has(.pointer.on) ~ .meter.told:not(:hover, :focus) p { opacity: 0 } .meter strong { display: block; font-weight: 600 } .meter span { color: var(--dim) }
+.pointer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s } .pointer.on { opacity: 1; visibility: visible; transition: opacity .3s .1s } .bare .pointer { display: none }
+.pointer > * { position: absolute; top: 0; left: 0 } .pointer .line { height: 1.5px; margin-top: -.75px; transform-origin: 0 50%; background: #fff; box-shadow: 0 0 0 1px rgb(12 22 42 / .5) } .pointer .ring { width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; background: rgb(12 22 42 / .72); box-shadow: 0 0 0 1px rgb(12 22 42 / .55), 0 0 6px rgb(12 22 42 / .4) }
+.pointer.loose > i { display: none } .pointer p { width: max-content; max-width: 228px; padding: 8px 13px 9px; border-radius: 12px; background: rgb(12 22 42 / .72); text-wrap: pretty } .pointer strong { display: block; font-size: 14px; font-weight: 600 }
+.plain :is(.meter, .scale, .ruler, .tags) { display: none }
+
+/* Panel */
+.panel { background: var(--panel); backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7); box-shadow: inset 0 0 0 .5px var(--edge), 0 0 0 .5px rgb(10 14 24 / .14), var(--lift); border-radius: 18px }
+.pop { position: absolute; z-index: 6; max-height: calc(100% - 20px); overflow-y: auto; scrollbar-width: none; padding: 8px; background: light-dark(rgb(250 250 251 / .93), rgb(33 34 37 / .92)); transition: opacity .13s, scale .13s var(--out); animation: grow .22s var(--spring) }
+.pop.gone { opacity: 0; scale: .98 }
+@keyframes grow { from { opacity: 0; scale: .94 } }
+
+/* Pictures */
+.thumb { display: block; position: relative; overflow: hidden; background: var(--fill); border-radius: 10px } .thumb img { width: 100%; height: 100%; object-fit: cover } .thumb img:not([src]) { visibility: hidden }
+.thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .1)) }
+.tile { display: block; min-width: 0; transition: scale .12s var(--out) } .tile:active { scale: .97 } .tile:focus-visible { outline-offset: 4px; border-radius: 10px }
+.tile .thumb { aspect-ratio: 16/10; transition: box-shadow .16s } .tile[aria-checked=true] .thumb { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink) }
+.tile .name { display: block; padding: 7px 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .tile[aria-checked=true] .name { font-weight: 600 }
+
+/* Menus and segments */
+.menu { width: 292px } .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 10px 6px 6px; border-radius: 12px } .menu .thumb { flex: none; width: 58px; height: 40px; border-radius: 8px }
+.menu .label { flex: 1; min-width: 0 } .menu .label > * { display: block } .menu small { color: var(--dim); line-height: 16px } .menu .tick { opacity: 0; scale: .7; transition: opacity .12s, scale .2s var(--spring) } .menu [aria-checked=true] .tick { opacity: 1; scale: 1 } .menu [aria-checked=true] .label > :first-child { font-weight: 600 }
+.seg { position: relative; display: flex } .seg button { position: relative; padding: 7px 14px; border-radius: 10px; white-space: nowrap; transition: color .15s } .seg [aria-checked=false] { color: var(--dim) } .seg .mark { position: absolute; inset: 0 auto 0 0; border-radius: 10px; background: var(--knob); box-shadow: 0 1px 3px rgb(10 14 24 / .16), 0 0 0 .5px rgb(10 14 24 / .08); transition: transform .36s var(--spring), width .36s var(--spring) }
+
+/* The horizon unrolled */
+.strip { position: relative; height: 88px; border-radius: 12px; overflow: hidden; cursor: grab; touch-action: none } .strip.held { cursor: grabbing } .strip::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); pointer-events: none }
+.strip .window { position: absolute; top: 0; bottom: 0; left: 50%; translate: -50%; box-shadow: 0 0 0 999px rgb(6 10 20 / .26); border-inline: 1px solid rgb(255 255 255 / .4) }
+.strip .orb { position: absolute; top: 0; left: 0 } .strip .orb { width: 18px; height: 18px; margin: -9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .9), 0 0 22px 5px color-mix(in srgb, var(--sun, #ffe9c4) 55%, transparent), 0 0 70px 26px color-mix(in srgb, var(--sun, #ffe9c4) 38%, transparent); transition: scale .2s var(--spring) } .strip.night .orb { box-shadow: 0 0 0 1.5px rgb(255 255 255 / .8), 0 0 16px 2px rgb(190 210 255 / .3) } .strip:hover .orb { scale: 1.1 } .strip.held .orb { scale: 1.25 }
+.lightbox { width: 336px; padding: 4px } .chips { display: grid; align-items: start; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px } .chips i { height: 40px; border-radius: 10px; transition: box-shadow .16s, scale .12s var(--out) } .chips button:active i { scale: .95 } .chips [aria-checked=true] i { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink) } .chips span { display: block; margin-top: 7px; font-size: 11px; line-height: 13px; text-align: center; color: var(--dim) } .chips [aria-checked=true] span { color: var(--ink) }
+
+.tools { display: flex } .tools button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; transition: background-color .12s, scale .12s var(--out) } .tools button:active { scale: .92 } .tools svg { stroke-width: 1.5 } .tools [data-tool=measure][aria-pressed=false] { color: var(--dim); opacity: .6 }
+.tip { position: fixed; z-index: 12; display: flex; gap: 8px; max-width: 270px; padding: 5px 10px 6px; border-radius: 10px; background: light-dark(#232427, #3a3b3f); color: #fff; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: var(--lift) } .tip.on { opacity: 1 } .tip.now { transition: none } .tip kbd { color: rgb(255 255 255 / .64) }
+
+/* The dock */
+.dk { position: absolute; grid-template-columns: minmax(0, 1fr); left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; gap: 10px; pointer-events: none } .dk > *, .dk .panel { pointer-events: auto } .dk-sub { display: flex; gap: 8px; max-width: calc(100% - 24px); pointer-events: none !important }
+body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter, #credit) { bottom: 176px }
+.dk-seg { display: flex; border-radius: 14px; min-width: 0; overflow: hidden } .dk-segs { position: relative; padding: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none } .dk-more { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 14px; border-radius: 14px; height: 40px; max-width: 250px } .dk-more span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .dk-more.set { font-weight: 600 } .dk-more svg { flex: none; rotate: 180deg; color: var(--dim) }
+.dk-bar { display: flex; max-width: calc(100% - 24px); padding: 10px; border-radius: 20px } .dk-tiles { position: relative; display: flex; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px } .dk-tiles .tile { flex: 0 1 94px; min-width: 86px } .dk-tiles .thumb { height: 58px; aspect-ratio: auto }
+:is(.dk-tiles, .dk-segs):is(.before, .after) { mask: linear-gradient(90deg, transparent, #000 var(--l, 0px) calc(100% - var(--r, 0px)), transparent) } :is(.dk-tiles, .dk-segs).before { --l: 28px } :is(.dk-tiles, .dk-segs).after { --r: 28px }
+ .dk .tile .name { letter-spacing: -.01em; padding-inline: 0 } .dk .tile .name, .dk-act span { font-size: 12px; line-height: 16px; padding-top: 6px; text-align: center }
+.dk-tiles .gap { flex: none; width: 1px; margin: 5px 4px; height: 48px; background: var(--hair) } .dk-end { display: flex; gap: 2px; margin-left: 10px; padding-left: 8px; box-shadow: -1px 0 var(--hair) } .dk-act { flex: none; width: 56px; margin-bottom: -5px; padding-bottom: 5px; border-radius: 10px; transition: background-color .12s } .dk-act i { height: 58px; display: grid; place-items: center; transition: scale .12s var(--out) } .dk-act:active i { scale: .9 } .dk-act svg { width: 22px; height: 22px; stroke-width: 1.25 } .dk-act span { display: block } .dk-act[aria-expanded=true] { background: var(--press) }
+.dk-info { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; color: inherit; transition: scale .12s var(--out) } .dk-info:active { scale: .94 }
+.peek { position: absolute; z-index: 7; width: 256px; padding: 8px; pointer-events: none; visibility: hidden; opacity: 0; scale: .96; background: light-dark(rgb(250 250 251 / .93), rgb(33 34 37 / .92)); transition: opacity .13s, scale .13s var(--out), visibility 0s .13s } .peek.on { visibility: visible; opacity: 1; scale: 1; transition: opacity .13s, scale .22s var(--spring) } .peek.held { pointer-events: auto } .bare .peek { display: none }
+.peek p { padding: 8px 6px 4px } .peek p > * { display: block } .peek strong { font-weight: 600 } .peek:not(.held) a { display: none } .peek a { margin-top: 10px; padding: 13px; border-radius: 10px; background: var(--fill); color: inherit; font-weight: 600; text-align: center; text-decoration: none } .peek small { margin-top: 4px; color: var(--dim); line-height: 16px; text-wrap: balance }
+.photo { position: relative; aspect-ratio: 3/2; overflow: hidden; border-radius: 10px; background: var(--fill) } .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .28s } .photo img.in { opacity: 1 } .photo > p { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; text-wrap: balance; color: var(--dim) }
+.photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .1)) }
+.dk-tools { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; padding: 4px; border-radius: 14px }
+
+@media (hover: hover) { :is(.menu button, .tools button, .dk-act:not([aria-expanded=true])):hover { background: var(--fill) } .seg [aria-checked=false]:hover { color: var(--ink) } }
+/* Fingers need 44 px. */
+.dk-now { display: none }
+@media (pointer: coarse), (max-width: 760px), (max-height: 480px) {
+  .tools button { width: 44px; height: 44px } #restore { width: 44px; height: 44px }
+  .dk-segs { padding: 0 4px } .seg button { height: 44px; padding-block: 0 } .seg .mark { inset-block: 4px } .dk-more { height: 44px } .dk-info { width: 44px; height: 44px }
+  body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(180px + env(safe-area-inset-bottom, 0px)) }
+}
+/* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch. */
+@media (max-width: 760px), (max-height: 480px) {
+  :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)) }
+  .dk { left: var(--left); right: var(--right) } :is(.dk-sub, .dk-bar) { max-width: 100% } .dk-tools, #restore { right: var(--right) }
+  .dk-end { display: none } .dk-tiles .tile { flex: none; width: 88px } .dk-tiles .tile:last-child { width: 102px }
+  .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } #credit { left: calc(var(--left) + 4px); top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto !important; max-width: 104px; line-height: 14px; color: #fff; text-shadow: 0 0 2px rgb(8 16 32 / .7), 0 0 6px rgb(8 16 32 / .5) }
+  .dk-tools { display: flex; gap: 2px } .dk-tools .dk-act { width: 58px; height: 48px; margin: 0; padding: 0 } .dk-tools .dk-act i { height: 29px } .dk-tools .dk-act span { padding: 0; line-height: 15px }
+  .dk-more { flex: none; padding: 0 14px } .dk-more svg { display: none }
+  .menu.named { width: 208px } .menu.named button { min-height: 44px; padding: 0 12px }
+
+  .trayed .dk { visibility: hidden }
+  .tray { left: var(--left); right: var(--right); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); padding: 4px 10px 12px; transform-origin: 50% 100% }
+  .tray-head { display: flex; align-items: center; justify-content: space-between; padding-left: 4px } .tray-head strong { font-size: 14px; font-weight: 600 } .tray-head button { height: 44px; padding: 0 6px 0 20px; font-size: 14px; font-weight: 600 }
+  .tray :is(.menu, .chips) { display: flex; align-items: flex-start; width: auto; gap: 10px; overflow-x: auto; scrollbar-width: none; margin-inline: -10px; padding: 4px 14px 0; touch-action: pan-x }
+  .tray .menu button { position: relative; flex: none; display: block; width: 148px; padding: 0; border-radius: 10px; background: none } .tray .menu .thumb { width: 100%; height: 66px; border-radius: 10px } .tray .menu .label { display: block; padding: 7px 2px 0 } .tray .menu [aria-checked=true] .thumb { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink) }
+  .tray .menu .tick { position: absolute; top: 6px; right: 6px; padding: 3px; border-radius: 50%; background: var(--ink); color: var(--solid) }
+  .tray .lightbox { width: auto; padding: 0 } .tray .strip { height: 72px } .tray .chips { margin-top: 8px } .tray .chips button { flex: none; width: 74px } .tray .chips span { font-size: 12px; line-height: 15px; white-space: nowrap }
+}
+@media (max-height: 480px) {
+  .dk { bottom: calc(10px + env(safe-area-inset-bottom, 0px)) } .dk-now { display: flex; flex: none; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 14px; border-radius: 14px; font-weight: 600 } .dk-now svg { rotate: 180deg; color: var(--dim) }
+  .dk-bar { display: none } .dk.open .dk-bar { display: flex; position: absolute; bottom: 0 } .dk.open .dk-sub { visibility: hidden }
+  body:not(.bare) #view { top: -24px } body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(66px + env(safe-area-inset-bottom, 0px)) }
+  .tray { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding-top: 0 } .tray .lightbox { display: grid; grid-template-columns: 2fr 3fr; gap: 14px } .tray .chips { margin: 0 -10px 0 0; padding: 4px 14px 0 4px }
+  .menu.named { display: grid; grid-template-columns: 1fr 1fr; width: 320px }
+  .peek.held { display: flex; width: 440px } .peek.held .photo { flex: none; width: 210px } .peek.held p { flex: 1; min-width: 0; padding: 4px 4px 0 14px }
+}
+@media (prefers-reduced-transparency: reduce) { .panel, .pop { background: var(--solid) !important; backdrop-filter: none } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important } }
+@media (max-width: 760px) { #credit { bottom: 52px } body:not(.bare) #credit { bottom: 208px } }

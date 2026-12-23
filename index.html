@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cloud Field Guide</title>
+<link rel="stylesheet" href="style.css?v=58">
+
+<main id="app">
+  <div id="stage">
+    <div id="view">
+      <canvas id="sky" aria-label="Cloud. Drag to look around, scroll or pinch to zoom, hold Shift and drag to move the sun."></canvas>
+      <div id="ruler" class="ruler" aria-hidden="true"></div>
+      <div id="tags" class="tags" aria-hidden="true"></div>
+      <div id="pointer" class="pointer" role="note"></div>
+    </div>
+    <a id="credit" href="https://www.linz.govt.nz/products-services/data/licensing-and-using-data/attributing-linz-data" target="_blank" rel="noopener" title="The land is the Wairarapa, New Zealand, adapted from LINZ heights (made by Geographx) and LINZ satellite photos (European Space Agency and Planet), both under CC BY 4.0">Land sourced from LINZ. CC BY 4.0</a>
+    <div id="scale" class="scale" aria-hidden="true"><span></span><i></i></div>
+    <div id="meter" class="meter" role="img" tabindex="0"></div>
+    <output id="status">Preparing the sky</output>
+  </div>
+  <div id="ui"></div>
+  <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
+</main>
+<script type="module" src="viewer.mjs?v=58"></script>
