@@ -10,7 +10,7 @@ import {blend, eyeOf, fit, glide, isLayer, isRoll, overview, project, slabOf, to
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
 import {placeOf} from './ground.mjs'
 import {createPointer} from './pointer.mjs'
-import {small} from './screen.mjs'
+import {cover} from './screen.mjs'
 import {showPicture, workOnPictures} from './thumbs.mjs'
 export {clouds, lighting, genera, SPECIES, VARIETIES, FEATURES, varietiesFor, altitudeOf}
 
@@ -110,9 +110,11 @@ const beat = () => beats.length ? [...beats].sort((a, b) => a - b)[beats.length 
 // The part of the picture that the controls leave free, from 0 at its top to 1.
 let area = [0, 1], edges
 function measureArea() {
-  const {top, height} = sky.getBoundingClientRect(), row = document.querySelector('.dk-sub')?.getBoundingClientRect()
+  // Not where the picture is now, but where it is with the sheet of a phone at rest.
+  const box = name => [...document.querySelectorAll(name)].map(e => e.getBoundingClientRect()).find(r => r.height)
+  const top = sky.parentNode.offsetTop, height = sky.clientHeight, row = box('.dk-sub, .sh-rest')
   // On a phone, words on the sky keep between the tools and the scale bar.
-  const tools = small.matches && document.querySelector('.dk-tools')?.getBoundingClientRect()
+  const tools = box('.sh-more')
   edges = tools?.height && row?.height ? [tools.bottom + 8 - top, row.top - 36 - top] : undefined
   area = [(Math.max(0, -top) + 24) / height, ((row?.height ? row.top : innerHeight) - 16 - top) / height]
 }
@@ -231,7 +233,7 @@ function drawView(now) {
     bar = here.alt
     meter(bar.base, bar.top); for (const f of frames) f(bar, pose)
     annotate(pose, null, 0)
-    pointer(due ? null : here, pose, sky.clientWidth, sky.clientHeight, c, edges)
+    pointer(due ? null : here, pose, sky.clientWidth, sky.clientHeight, c, cover.edges ?? edges)
     return
   }
   shown = ''

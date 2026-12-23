@@ -1,5 +1,5 @@
 // The altitude bar, the height lines between two clouds and the scale bar.
-import {small} from './screen.mjs'
+import {cover, small} from './screen.mjs'
 import {isLayer, isRoll, project, rollLength} from './world.mjs'
 
 // Taller than this and a cloud is read as a height rather than a thickness.
@@ -65,7 +65,7 @@ export function createTags(root) {
     const pair = [[a, trip.from, trip.tags[0]], [b, trip.to, trip.tags[1]]]
     if (named !== trip) {
       named = trip
-      over = root.getBoundingClientRect().top   // the picture can start above the window
+      over = root.parentNode.offsetTop - cover.lift   // the picture can start above the window
       for (const [e, {state, alt}] of pair) {
         const size = alt.top - alt.base
         e.innerHTML = '<strong></strong><span></span>'
@@ -85,6 +85,9 @@ export function createTags(root) {
     // With no room beside a cloud, the layer's name goes above the cloud's.
     const [l, c] = put[0].layer ? put : [put[1], put[0]]
     if (l.layer && !c.layer && Math.abs(l.cx - c.cx) < l.half + c.half - 16) l.cy = Math.max(l.least, Math.min(l.cy, c.cy - c.e.offsetHeight - 8))
+    // On a phone two names can meet anywhere. The lower one makes way downward.
+    const [up, down] = put[0].cy <= put[1].cy ? put : [put[1], put[0]]
+    if (small.matches && Math.abs(up.cx - down.cx) < up.half + down.half - 24) down.cy = Math.max(down.cy, up.cy + down.e.offsetHeight + 6)
     for (const {e, cx, cy} of put) e.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -100%)`
   }
 }

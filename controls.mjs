@@ -1,7 +1,6 @@
 // The parts the dock is made of: icons, tooltips, keys, cloud pictures, popovers
 // and the light. System type, soft corners, real elevation. The renders bring
 // the colour.
-import {small} from './screen.mjs'
 import {api, clouds, EXAMPLES, FEATURES, genera, genusOf, LEVELS, lighting, lightName, scenesOf, shot, SPECIES, VARIETIES, varietiesFor} from './core.mjs'
 
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild }
@@ -132,9 +131,9 @@ export const kinds = (s = api.state) => {
 const SUPP = 'supp'
 export const ALL = [...LEVELS.flatMap(([level, ids]) => ids.map(id => ({id, level, name: genera[id].name, look: {cloud: id}, run: () => api.pickGenus(id)}))),
   {id: SUPP, level: SUPP, name: 'Supp. Features', look: EXAMPLES.mamma, run: () => api.state.example || api.pickExample('mamma')}]
-// Everything the dock and its menus can show a picture of, for scripts/make-pictures.mjs.
+// Everything the dock, its menus and the sheet can show a picture of, for scripts/make-pictures.mjs.
 export const everyLook = () => {
-  const looks = ALL.map(c => c.look), add = s => { const k = kinds(s); looks.push(...k.varieties.map(x => x.look)); return k }
+  const looks = ALL.map(c => c.look), add = s => { const k = kinds(s); looks.push(...[...k.species, ...k.varieties].map(x => x.look)); return k }
   for (const c of ALL) for (const x of add(c.look.example ? c.look : {varieties: [], ...c.look, species: clouds[c.look.cloud].taxon.species}).species)
     if (!x.look.example) add({varieties: [], ...x.look})
   return looks
@@ -158,18 +157,10 @@ export function tile({name, look, run}, onEnd, isOn, role = 'radio') {
 // ---- Popovers: one at a time, grown from the control that opened them -------------
 let shut = null
 export const closePop = () => shut?.()
-// `tray`: on a phone it takes the place of the dock instead, under this title, so the
-// cloud stays in view and can be turned meanwhile.
-export function pop(from, build, {side = 'below', align = 'start', tray} = {}) {
+export function pop(from, build, {side = 'below', align = 'start'} = {}) {
   if (shut?.from === from) return shut()
   shut?.()
   const ends = [], app = document.querySelector('#app'), box = el(`<div class="pop panel" tabindex="-1"></div>`)
-  const low = tray && small.matches
-  if (low) {
-    const head = el(`<div class="tray-head"><strong>${tray}</strong><button>Done</button></div>`)
-    head.lastChild.onclick = () => close()
-    box.classList.add('tray'); box.append(head); document.body.classList.add('trayed')
-  }
   box.append(build(f => ends.push(f)))
   app.append(box)
   const place = () => {
@@ -181,21 +172,21 @@ export function pop(from, build, {side = 'below', align = 'start', tray} = {}) {
     box.style.left = `${x}px`; box.style.top = `${y}px`
     box.style.transformOrigin = `${r.left - a.left + r.width / 2 - x}px ${side === 'above' ? h : 0}px`
   }
-  if (!low) place()
+  place()
   from.setAttribute('aria-expanded', true)
   const away = e => {
     if (e.type === 'keydown') { if (e.key === 'Escape') { e.stopPropagation(); close(); from.focus() } }
-    else if (!box.contains(e.target) && !from.contains(e.target) && !(low && e.target.id === 'sky')) close()
+    else if (!box.contains(e.target) && !from.contains(e.target)) close()
   }
   const close = () => {
     if (shut !== close) return
     shut = null; if (box.contains(document.activeElement)) from.focus({preventScroll: true})
     ends.forEach(f => f()); from.setAttribute('aria-expanded', false)
-    removeEventListener('pointerdown', away, true); removeEventListener('keydown', away, true); removeEventListener('resize', close); if (low) document.body.classList.remove('trayed')
+    removeEventListener('pointerdown', away, true); removeEventListener('keydown', away, true); removeEventListener('resize', close)
     box.classList.add('gone'); box.inert = true; setTimeout(() => box.remove(), 140)
   }
   close.from = from; shut = close
-  addEventListener('pointerdown', away, true); addEventListener('keydown', away, true); if (!low) addEventListener('resize', close)
+  addEventListener('pointerdown', away, true); addEventListener('keydown', away, true); addEventListener('resize', close)
   ;(box.querySelector('[aria-checked=true]') ?? box.querySelector('button, input'))?.focus({preventScroll: true})
   return box
 }
@@ -221,7 +212,7 @@ const lightList = () => LIGHTS.map(id => ({id, name: lightName(id), swatch: swat
 // ---- The sky strip: drag the sun or moon to where it should stand ------------------
 // The strip is the whole horizon unrolled, with the way you are looking in the
 // middle. The brighter window is what the picture shows.
-function skyStrip(onEnd) {
+export function skyStrip(onEnd) {
   const root = el(`<div class="strip" role="slider" tabindex="0" aria-label="Sun position" aria-valuemin="-2" aria-valuemax="85">
     <i class="window"></i><i class="orb"></i></div>`)
   const [win, orb] = root.children

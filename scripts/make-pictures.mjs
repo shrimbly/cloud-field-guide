@@ -1,9 +1,10 @@
-// Draws every picture the dock and its menus can show, in every light, into pictures/:
+// Draws every picture the dock, its menus and the sheet can show, in every light, into pictures/:
 //   node scripts/make-pictures.mjs
 // Run it after changing how clouds look. Until then each browser redraws them for itself.
+// Pictures that are still right are kept.
 import {createServer} from 'node:http'
 import {globSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
-import {dirname, extname, join} from 'node:path'
+import {basename, dirname, extname, join} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {homedir} from 'node:os'
 const root = dirname(dirname(fileURLToPath(import.meta.url))), out = join(root, 'pictures')
@@ -19,23 +20,25 @@ const server = createServer((q, r) => {
 await new Promise(r => server.on('listening', r))
 const b = await chromium.launch({executablePath: shell, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']})
 try {
+  const have = globSync(join(out, '*.jpg')).map(f => basename(f))
   const p = await b.newPage({reducedMotion: 'reduce'})
   await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.waitForFunction(() => document.querySelector('#status').hidden)
-  const {look, list} = await p.evaluate(async () => {
-    const T = await import('/thumbs.mjs'), {everyLook} = await import('/controls.mjs'), E = await import('/vendor/engine/index.mjs'), list = [], seen = new Set()
-    for (const look of everyLook()) for (const lighting of Object.keys(E.lighting)) {
-      const s = E.scene({...look, lighting, seed: E.defaults.seed})
+  const {look, list} = await p.evaluate(async have => {
+    const T = await import('/thumbs.mjs'), {everyLook} = await import('/controls.mjs'), E = await import('/vendor/engine/index.mjs'), {drawn} = await import('/pictures/index.mjs').catch(() => ({drawn: {}})), look = await T.lookNow, list = [], seen = new Set()
+    for (const what of everyLook()) for (const lighting of Object.keys(E.lighting)) {
+      const s = E.scene({...what, lighting, seed: E.defaults.seed})
       const key = T.keyOf(s)
       if (seen.has(key)) continue
       seen.add(key)
-      list.push({key, file: [s.cloud, s.species, ...E.marks(s), lighting].filter(Boolean).join('-') + '.jpg', url: await T.paint(s)})
+      const file = [s.cloud, s.species, ...E.marks(s), lighting].filter(Boolean).join('-') + '.jpg'
+      list.push({key, file, url: drawn.look === look && drawn.files[key] === file && have.includes(file) ? null : await T.paint(s)})
     }
-    return {look: await T.lookNow, list}
-  })
+    return {look, list}
+  }, have)
   if (new Set(list.map(x => x.file)).size !== list.length) throw Error('Two pictures have one name.')
   mkdirSync(out, {recursive: true})
-  for (const old of globSync(join(out, '*.jpg'))) rmSync(old)
-  for (const {file, url} of list) writeFileSync(join(out, file), Buffer.from(url.split(',')[1], 'base64'))
+  for (const old of have) if (!list.some(x => x.file === old && !x.url)) rmSync(join(out, old))
+  for (const {file, url} of list) if (url) writeFileSync(join(out, file), Buffer.from(url.split(',')[1], 'base64'))
   writeFileSync(join(out, 'index.mjs'), `// Made by scripts/make-pictures.mjs\nexport const drawn = ${JSON.stringify({look, files: Object.fromEntries(list.map(x => [x.key, x.file]))}, null, 1)}\n`)
   console.log(list.length, 'pictures, look', look)
 } finally { await b.close(); server.close() }

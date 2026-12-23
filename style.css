@@ -92,38 +92,51 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter, #credit
 
 @media (hover: hover) { :is(.menu button, .tools button, .dk-act:not([aria-expanded=true])):hover { background: var(--fill) } .seg [aria-checked=false]:hover { color: var(--ink) } }
 /* Fingers need 44 px. */
-.dk-now { display: none }
 @media (pointer: coarse), (max-width: 760px), (max-height: 480px) {
   .tools button { width: 44px; height: 44px } #restore { width: 44px; height: 44px }
   .dk-segs { padding: 0 4px } .seg button { height: 44px; padding-block: 0 } .seg .mark { inset-block: 4px } .dk-more { height: 44px } .dk-info { width: 44px; height: 44px }
   body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(180px + env(safe-area-inset-bottom, 0px)) }
 }
-/* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch. */
+/* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch.
+   --p is how far the sheet is up (see sheet.mjs): each side of it goes from where the
+   card has it (--r) to where the open sheet has it (--o). */
+@property --p { syntax: '<number>'; inherits: true; initial-value: 0 }
 @media (max-width: 760px), (max-height: 480px) {
-  :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)) }
-  .dk { left: var(--left); right: var(--right) } :is(.dk-sub, .dk-bar) { max-width: 100% } .dk-tools, #restore { right: var(--right) }
-  .dk-end { display: none } .dk-tiles .tile { flex: none; width: 88px } .dk-tiles .tile:last-child { width: 102px }
-  .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } #credit { left: calc(var(--left) + 4px); top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto !important; max-width: 104px; line-height: 14px; color: #fff; text-shadow: 0 0 2px rgb(8 16 32 / .7), 0 0 6px rgb(8 16 32 / .5) }
-  .dk-tools { display: flex; gap: 2px } .dk-tools .dk-act { width: 58px; height: 48px; margin: 0; padding: 0 } .dk-tools .dk-act i { height: 29px } .dk-tools .dk-act span { padding: 0; line-height: 15px }
-  .dk-more { flex: none; padding: 0 14px } .dk-more svg { display: none }
-  .menu.named { width: 208px } .menu.named button { min-height: 44px; padding: 0 12px }
+  :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)); --foot: calc(14px + env(safe-area-inset-bottom, 0px)); --card: 440px; --rl: max(var(--left), (100vw - var(--card)) / 2); --rw: min(100vw - var(--left) - var(--right), var(--card)); --ow: min(100vw, 560px); --ol: calc((100vw - var(--ow)) / 2); --of: 0px }
+  /* --dock: the card has let go of its margins. --move: the sky moves, and only what the
+     sheet already covers is left empty behind it. */
+  #app { --dock: min(1, var(--p) * 5); --move: clamp(0, (var(--p) - .2) / .8, 1); transition: --p .5s var(--spring) } #app.pulled { transition: none } .bare #app { --p: 0 !important }
+  body:not(.bare) #view { top: -56px; transform: translateY(calc(var(--rise, 0px) * -1 * var(--move))) }
+  .sh, .sh-rest { position: absolute; left: var(--rl); width: var(--rw); bottom: var(--foot); height: var(--low, 80px) } .sh-rest { visibility: hidden }
+  .sh { z-index: 5; overflow: hidden; left: calc(var(--rl) + (var(--ol) - var(--rl)) * var(--dock)); width: calc(var(--rw) + (var(--ow) - var(--rw)) * var(--dock)); bottom: calc(var(--foot) + (var(--of) - var(--foot)) * var(--dock)); height: calc(var(--low, 80px) + (var(--tall, 500px) - var(--low, 80px)) * var(--p)); border-radius: 26px 26px calc(26px * (1 - var(--dock))) calc(26px * (1 - var(--dock))); background: color-mix(in srgb, var(--solid) calc(86% + 8% * var(--p)), transparent) }
+  .sh-grip { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: light-dark(rgb(23 24 26 / .22), rgb(255 255 255 / .28)); pointer-events: none }
+  .sh-card { position: absolute; top: 0; left: 0; width: var(--rw); display: flex; align-items: center; gap: 8px; padding: 18px 14px 14px 20px; touch-action: none; opacity: calc(1 - 3 * var(--p)) }
+  .sh-name { flex: 1; min-width: 0 } .sh-name > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .sh-name strong { font-size: 22px; line-height: 27px; font-weight: 650; letter-spacing: -.02em } .sh-name span { margin-top: 1px; font-size: 15px; line-height: 20px; color: var(--dim) }
+  .sh-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: inherit; transition: scale .12s var(--out) } .sh-round:active, .sh-more:active { scale: .94 } .sh-round svg { width: 22px; height: 22px; stroke-width: 1.25 }
+  .sh-more { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: var(--right); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 2px rgb(10 14 24 / .1), 0 10px 32px rgb(10 14 24 / .2); transition: scale .12s var(--out) } .sh-more svg { width: 20px; height: 20px }
+  #restore { right: var(--right) }
 
-  .trayed .dk { visibility: hidden }
-  .tray { left: var(--left); right: var(--right); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); padding: 4px 10px 12px; transform-origin: 50% 100% }
-  .tray-head { display: flex; align-items: center; justify-content: space-between; padding-left: 4px } .tray-head strong { font-size: 14px; font-weight: 600 } .tray-head button { height: 44px; padding: 0 6px 0 20px; font-size: 14px; font-weight: 600 }
-  .tray :is(.menu, .chips) { display: flex; align-items: flex-start; width: auto; gap: 10px; overflow-x: auto; scrollbar-width: none; margin-inline: -10px; padding: 4px 14px 0; touch-action: pan-x }
-  .tray .menu button { position: relative; flex: none; display: block; width: 148px; padding: 0; border-radius: 10px; background: none } .tray .menu .thumb { width: 100%; height: 66px; border-radius: 10px } .tray .menu .label { display: block; padding: 7px 2px 0 } .tray .menu [aria-checked=true] .thumb { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink) }
-  .tray .menu .tick { position: absolute; top: 6px; right: 6px; padding: 3px; border-radius: 50%; background: var(--ink); color: var(--solid) }
-  .tray .lightbox { width: auto; padding: 0 } .tray .strip { height: 72px } .tray .chips { margin-top: 8px } .tray .chips button { flex: none; width: 74px } .tray .chips span { font-size: 12px; line-height: 15px; white-space: nowrap }
+  .sh-full { position: absolute; top: 0; left: 50%; width: var(--ow); height: var(--tall, 500px); translate: -50%; display: flex; flex-direction: column; opacity: calc(2.5 * var(--p) - .6); font-size: 15px; line-height: 20px }
+  .sh-head { flex: none; padding: 20px 16px 10px; touch-action: none } .sh-head .seg { padding: 3px; border-radius: 14px; background: var(--fill) } .sh-head .seg button { flex: 1; height: 44px; padding: 0; border-radius: 11px; text-align: center } .sh-head .seg .mark { inset-block: 3px; left: 0; border-radius: 11px } .sh-head [aria-checked=true] { font-weight: 600 }
+  .sh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)) }
+  .sh-body h2 { display: flex; justify-content: space-between; padding: 6px 2px 7px; font-size: 13px; line-height: 18px; color: var(--dim) } .sh-body h2 strong { font-weight: 600; color: var(--ink) }
+  .sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-bottom: 6px } .sh-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px }
+  .sh-grid .thumb { aspect-ratio: auto; height: 60px; border-radius: 12px } .sh-grid.two .thumb { height: 78px } .sh-grid .tile .name { padding: 6px 0 0; font-size: 13px; line-height: 18px; text-align: center; letter-spacing: -.01em } .sh-grid:not(.two) .tile:nth-child(5) { grid-column: span 2 }
+  .sh-body .menu { width: auto; margin-inline: -6px } .sh-body .menu button { gap: 14px; padding: 6px 12px 6px 6px; border-radius: 16px } .sh-body .menu .thumb { width: 82px; height: 58px; border-radius: 11px } .sh-body .menu small { font-size: 13px; line-height: 17px; text-wrap: pretty }
+  .sh-body .strip { height: 84px } .sh-none { padding: 14px 2px; color: var(--dim) }
+  .menu.named { width: 220px; font-size: 15px } .menu.named button { min-height: 46px; padding: 0 12px }
+
+  .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(var(--foot) + var(--low, 80px) + 16px) } .sheeted :is(.scale, .meter) { visibility: hidden }
+  #credit { left: calc(var(--left) + 4px); top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto !important; max-width: 104px; line-height: 14px; color: #fff; text-shadow: 0 0 2px rgb(8 16 32 / .7), 0 0 6px rgb(8 16 32 / .5) }
 }
+/* Sideways the sheet stands at the left, and the sky moves over to the right. */
 @media (max-height: 480px) {
-  .dk { bottom: calc(10px + env(safe-area-inset-bottom, 0px)) } .dk-now { display: flex; flex: none; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 14px; border-radius: 14px; font-weight: 600 } .dk-now svg { rotate: 180deg; color: var(--dim) }
-  .dk-bar { display: none } .dk.open .dk-bar { display: flex; position: absolute; bottom: 0 } .dk.open .dk-sub { visibility: hidden }
-  body:not(.bare) #view { top: -24px } body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(66px + env(safe-area-inset-bottom, 0px)) }
-  .tray { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding-top: 0 } .tray .lightbox { display: grid; grid-template-columns: 2fr 3fr; gap: 14px } .tray .chips { margin: 0 -10px 0 0; padding: 4px 14px 0 4px }
-  .menu.named { display: grid; grid-template-columns: 1fr 1fr; width: 320px }
+  :root { --foot: calc(10px + env(safe-area-inset-bottom, 0px)); --card: 340px; --rl: var(--left); --ol: 0px; --ow: calc(368px + var(--left)) }
+  body:not(.bare) #view { top: -24px; transform: translateX(calc(var(--ow) / 2 * var(--move))) } #credit { translate: calc((var(--ow) - var(--left) + 10px) * var(--move)) } #app { --move: clamp(0, (var(--p) - .9) * 10, 1) }
+  .sh { border-radius: 22px } .sheeted .sh { border-radius: 0 22px 22px 0 } .sh-head, .sh-body { padding-left: calc(var(--left) + 4px) } .sh-card { padding: 14px 10px 8px 18px } .sh-name strong { font-size: 18px; line-height: 22px } .sh-name span { margin: 0; font-size: 13px; line-height: 17px } .sh-round { width: 44px; height: 44px }
+  .sheeted .pointer { display: none } .sheeted :is(.scale, .meter) { visibility: visible } body:not(.bare) :is(.scale, .meter, #credit) { bottom: calc(20px + env(safe-area-inset-bottom, 0px)) }
+  .menu.named { display: grid; grid-template-columns: 1fr 1fr; width: 340px }
   .peek.held { display: flex; width: 440px } .peek.held .photo { flex: none; width: 210px } .peek.held p { flex: 1; min-width: 0; padding: 4px 4px 0 14px }
 }
 @media (prefers-reduced-transparency: reduce) { .panel, .pop { background: var(--solid) !important; backdrop-filter: none } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important } }
-@media (max-width: 760px) { #credit { bottom: 52px } body:not(.bare) #credit { bottom: 208px } }
