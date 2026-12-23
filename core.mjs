@@ -71,7 +71,7 @@ const aspect = () => (sky.clientWidth || innerWidth) / (sky.clientHeight || inne
 // Storms are met from near the ground, where their height is felt.
 const LOOK_UP = new Set(['cumulonimbus', 'supercell'])
 // Layers overhead are met with the horizon in view, so their height shows.
-const restPitch = () => resolve(state.cloud, state.species, marks(state)).gaze ?? (LOOK_UP.has(state.cloud) ? .2 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
+const restPitch = () => resolve(state.cloud, state.species, marks(state)).gaze ?? (LOOK_UP.has(state.cloud) ? .18 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
 function resetCamera() { base = frame(state.cloud, aspect(), state.species, state.bearing ?? lighting[state.lighting].bearing, marks(state)); if (isLayer(state) && base.pitch > .28) base.fov = Math.max(62, base.fov)
   // The app opens on a fair-weather cumulus, met from low over the plain and farther
   // off than others, so that Rangitumau stands up on the horizon below it.
@@ -83,7 +83,7 @@ function resetCamera() { base = frame(state.cloud, aspect(), state.species, stat
       fov: 2 / rad * Math.atan(Math.tan(OPEN.fov * rad / 2) * Math.max(1, .95 / aspect()))}
   }
   yaw = base.yaw; pitch = restPitch(); zoom = 1 }
-const rad = Math.PI / 180, OPEN = {far: 1.6, pitch: .19, fov: 33, sky: .72}, overHill = () => state.cloud === 'cumulus' && state.species === 'humilis' && !marks(state).length
+const rad = Math.PI / 180, OPEN = {far: 1.6, pitch: .19, fov: 33, sky: .8}, overHill = () => state.cloud === 'cumulus' && state.species === 'humilis' && !marks(state).length
 let stage, layers, t = 0, last, meter, ruler, scaleBar, tags, pointer
 
 // ---- The journey between clouds ------------------------------------------------
@@ -99,7 +99,13 @@ const ramp = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k *
 const ease = k => k * k * k * (k * (6 * k - 15) + 10)
 const TOWERS = ['cumulus', 'cumulonimbus']
 let here = {state, x: 0, z: 0, alt: altitudeOf(state)}   // the cloud on show and its place
-let trip = null, bar, sharpness = .72
+let trip = null, bar
+// How long frames take, ms: the middle one of the last few, so that a single stall
+// does not count. In motion the clouds are drawn with fewer pixels, and with fewer
+// still on a machine that does not keep up.
+const beats = [], SHARP = .72, SOFT = .4
+let sharpness = SHARP
+const beat = () => beats.length ? [...beats].sort((a, b) => a - b)[beats.length >> 1] : 16
 
 // The part of the picture that the controls leave free, from 0 at its top to 1.
 let area = [0, 1], edges
@@ -110,16 +116,25 @@ function measureArea() {
   edges = tools?.height && row?.height ? [tools.bottom + 8 - top, row.top - 36 - top] : undefined
   area = [(Math.max(0, -top) + 24) / height, ((row?.height ? row.top : innerHeight) - 16 - top) / height]
 }
-// The orbit camera of a cloud at rest, in world kilometres.
+// The orbit camera of a cloud at rest, in world kilometres. Looking up, the eye
+// comes down round the cloud, slower and slower, and near the ground it only turns:
+// it never slides along the ground. Under a layer it turns on the spot from the start.
+const FLOOR = .07               // the lowest the eye gets, km
 function orbitPose(at, {far, tilt}, yaw, pitch, zoom) {
-  const {focus} = resolve(at.state.cloud, at.state.species, marks(at.state))
-  const d = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
-  const pose = {target: toWorld(focus, at), distance: d, yaw, pitch, fov: base.fov}
-  // Stay above the ground.
-  pose.target[1] += Math.max(0, .07 - eyeOf(pose)[1])
-  if (!tilt) return pose
-  const eye = eyeOf(pose), turned = {...pose, pitch: pitch + tilt}
-  return {...turned, target: eye.map((v, i) => 2 * v - eyeOf({...turned, target: eye})[i])}
+  const {focus, hole} = resolve(at.state.cloud, at.state.species, marks(at.state)), target = toWorld(focus, at)
+  let distance = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
+  const first = restPitch(), under = isLayer(at.state) && first > 0
+  // A hole in a layer is a thing to look at. From far off it would be a mere slit.
+  const aimed = !under || hole
+  if (under && hole) distance = Math.min(distance, 1.5 * zoom * target[1] / Math.sin(first))
+  // How steeply the eye can look up at the cloud from a height. At rest it stands
+  // well clear of the ground, though never close to the base of a layer. Under
+  // nimbostratus it stays low, or sunlit hills far away show below the dark.
+  const from = height => Math.asin(clamp((target[1] - height) / distance, -1, 1))
+  const start = Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = under ? 0 : Math.max(0, from(FLOOR) - start), more = pitch - first
+  const orbit = more <= 0 ? Math.max(-1.4, start + more) : room > 0 ? start + room * (1 - Math.exp(-more / room)) : start
+  const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw, pitch: pitch + tilt + (aimed ? start - first : 0), fov: base.fov}
+  return {...pose, target: eye.map((v, i) => 2 * v - eyeOf({...pose, target: eye})[i])}
 }
 // Fitting reads the whole shape, so it is done once for each view.
 let fitted = {}
@@ -142,6 +157,7 @@ function depart(now) {
   const changed = resized(from.state, state)
   const far = !calm.matches && changed && (g !== h || TOWERS.includes(g) || isLayer(from.state) !== isLayer(state))
   trip = {from, to, far, start: null, pose: resting, bar}
+  sharpness = clamp(SHARP * Math.sqrt(36 / beat()), SOFT, SHARP)
   if (far) {
     const w = overview(from, to, resting, restPose, aspect(), area, order(state) < order(from.state) ? -1 : 1)
     Object.assign(to, {x: w.x, z: w.z})
@@ -195,8 +211,7 @@ function drawView(now) {
   // Leave as soon as the size of the new cloud is known. The rest of it is built
   // piece by piece on the way.
   if (due && layers.ready) {
-    const warm = layers.live[1].engine.warm(state)
-    if (warm || !calm.matches && shapeReady(state.cloud, state.seed, state)) depart(now)
+    if (!calm.matches && shapeReady(state.cloud, state.seed, state) || layers.live[1].engine.warm(state)) depart(now)
   }
   if (!trip) {
     // Dragging the sun changes the state without starting anything.
@@ -228,21 +243,27 @@ function drawView(now) {
     drawView(now)
     return
   }
+  // The pictures change size in the first frame, which waits for all the work the GPU
+  // has been given. So nothing is built in that one.
+  const first = trip.start === null
   trip.start ??= now
   // late: when the new cloud was ready to be drawn. It enters from then on.
-  if (!trip.warm && layers.live[1].engine.warm(to.state)) { trip.warm = true; trip.late = now - trip.start }
+  if (!trip.warm && (!first || calm.matches) && layers.live[1].engine.warm(to.state)) { trip.warm = true; trip.late = now - trip.start; beats.length = 0 }
   // The way out ends where the camera can wait for it.
   if (!trip.warm && trip.far) trip.start = Math.max(trip.start, now - trip.out)
   // A newer choice hurries this journey along rather than cutting it off.
   if (!same(to.state, state) && !trip.rushed && resized(to.state, state)) { trip.rushed = true }
   if (trip.rushed) trip.start -= 2 * (now - (trip.seen ?? now))
-  // Building volumes can stall a frame. Never jump over the gap.
-  else if (trip.seen && now - trip.seen > 60) trip.start += now - trip.seen - 17
+  // Building volumes can stall a frame. Never jump over the gap. But a machine that is
+  // always slow shows fewer frames, not a journey in slow motion.
+  else if (trip.seen) {
+    const gap = now - trip.seen, usual = trip.warm ? Math.min(250, beat()) : 34
+    if (gap > Math.max(60, 2 * usual)) trip.start += gap - usual
+  }
   // Keep the motion smooth on slower machines by drawing it a little softer.
-  const took = clamp(now - (trip.seen ?? now), 0, 60)
-  trip.pace = (trip.pace ?? 16) * .85 + took * .15
-  if (!trip.warm) trip.pace = 16
-  if (trip.pace > 24 && sharpness > .5 && now - (trip.eased ?? 0) > 250) { sharpness -= .11; trip.eased = now }
+  if (trip.warm && beats.length > 4 && beat() > 21 && sharpness > SOFT && now - (trip.eased ?? 0) > 5 * beat()) {
+    sharpness = Math.max(SOFT, sharpness * clamp(Math.sqrt(17 / beat()), .7, .92)); trip.eased = now
+  }
   trip.seen = now
   const ms = now - trip.start, [A, B] = layers.live
   const came = (whole, least) => trip.warm ? clamp((ms - trip.late) / Math.max(least, whole - trip.late), 0, 1) : 0
@@ -256,9 +277,10 @@ function drawView(now) {
     const e = ease(clamp(ms / trip.total, 0, 1))
     pose = calm.matches ? null : blend(trip.pose, goal, e)
     air = mixed(from.alt, to.alt, e)
-    const a = render(A, from, pose ?? trip.pose, 0, 1), b = trip.warm ? render(B, to, pose ?? goal, 0, 1) : null
-    const over = b ? ramp(k, .1, .9) : 0
-    show([a, b], b ? Math.max(.001, over) : 0, pose ?? goal, state, b ? [{...from, weight: 1 - over}, {...to, weight: over}] : [from])
+    // What cannot be seen is not drawn.
+    const over = trip.warm ? ramp(k, .1, .9) : 0, crisp = sharpness
+    const a = over < 1 ? render(A, from, pose ?? trip.pose, 0, crisp) : null, b = over > 0 ? render(B, to, pose ?? goal, 0, crisp) : null
+    show([a, b], a && b ? over : 0, pose ?? goal, state, trip.warm ? [{...from, weight: 1 - over}, {...to, weight: over}] : [from])
     pose ??= goal
   } else {
     const u = clamp(ms / trip.out, 0, 1), q = came(trip.out, 700), v = clamp((ms - trip.out - trip.hold) / trip.back, 0, 1)
@@ -295,12 +317,13 @@ function drawView(now) {
       a.weight = 1 - (a.side ?? fades[1]); b.weight = 1 - (b.side ?? fades[0])
     }
     const rb = isRoll(to.state)
-    const A1 = render(A, from, pose, 0, sharpness, a)
-    const B1 = trip.warm ? render(B, to, pose, 0, sharpness, b) : null
+    // A cloud that has faded out, or not yet in, is not drawn.
+    const A1 = fades[1] < 1 ? render(A, from, pose, 0, sharpness, a) : null
+    const B1 = trip.warm && (fades[0] < 1 || !A1) ? render(B, to, pose, 0, sharpness, b) : null
     // Whatever has sides stands in front of a layer, and a roll behind the rest.
-    show(la ? [A1, B1] : lb || rb ? [B1, A1] : [A1, B1], 0, pose, state, B1 ? [{...from, ...a}, {...to, ...b}] : [{...from, ...a}],
+    show(la ? [A1, B1] : lb || rb ? [B1, A1] : [A1, B1], 0, pose, state, trip.warm ? [{...from, ...a}, {...to, ...b}] : [{...from, ...a}],
       // By itself at either end, a cloud looks just as it does at rest.
-      ...(B1 ? [[1 - ramp(ms - trip.late, 0, 600), la && trip.front === undefined ? ramp(v, .35, .56) : ramp(v, .75, 1)], fades].map(k => la || !(lb || rb) ? k : k.reverse()) : []))
+      ...(A1 && B1 ? [[1 - ramp(ms - trip.late, 0, 600), la && trip.front === undefined ? ramp(v, .35, .56) : ramp(v, .75, 1)], fades].map(k => la || !(lb || rb) ? k : k.reverse()) : []))
   }
   resting = pose
   bar = mixed(trip.bar, to.alt, ease(clamp((k - .15) / .7, 0, 1)))
@@ -423,6 +446,9 @@ export async function start() {
       }).click())
     }
     function tick(now) {
+      // Never more than two frames ahead of the GPU.
+      if (stage.waiting() > 1 && now - last < 500) return requestAnimationFrame(tick)
+      if (last && (!trip || trip.warm) && beats.push(now - last) > 7) beats.shift()
       if (!paused) t += Math.min(.1, (now - (last ?? now)) / 1000)
       last = now
       drawView(now)

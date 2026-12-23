@@ -37,6 +37,10 @@ Cumulonimbus capillatus and the supercell flicker now and then: a glow inside th
 
 The land under the clouds is the Wairarapa in New Zealand at its real size: the Tararua and Remutaka ranges, the plain with Masterton and the other towns, Lake Wairarapa, the rivers and the coast. Two maps cover it, one of 41 km around Masterton at 10 m a pixel and one of 147 km at 48 m. North of them the land goes on as its mirror image, and elsewhere the sea does. Heights count from the plain, 120 m above the sea.
 
+The camera at rest is `orbitPose` in `core.mjs`. Dragging down takes the eye up and over the cloud. Dragging up brings it down until it nears the ground, and from there it only turns: it never slides along the ground. Below a layer it turns on the spot. `fit` in `world.mjs` puts a cloud with sides a little below the middle of the sky that the controls leave free, with air above it.
+
+A journey keeps to real time. A machine that cannot keep up shows fewer pixels (`sharpness`) and then fewer frames, never slow motion. A cloud that has faded out is not drawn, and the app stays at most two frames ahead of the GPU (`waiting` in `stage.mjs`), so that it answers at once.
+
 The app opens at `HOME` in `core.mjs`, looking north-west, on a cumulus humilis seen from low down (`OPEN`), with Rangitūmau, 605 m, below it and the Tararuas behind. The clouds and the land share one world and never move against each other: on a journey only the camera travels, and the new cloud stands where the flight finds it. `overview` in `world.mjs` places it beside the old one, and towards the middle of the map once the old one is more than 12 km from it. The bearing also lays a volutus along the valley, clear of the ranges.
 
 Every cloud on show throws its shadow on the land, and lamps come on in the towns at night. The land lies on a ball of 6371 km, so far hills sink below the horizon and the horizon bends from high up, by as much as it really does. The haze thins out with height. Hills hide the clouds behind them (`before` looks for cloud on each side of the land along the line of sight). `ground.mjs` draws it.

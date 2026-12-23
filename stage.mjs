@@ -171,6 +171,14 @@ export function createStage(canvas) {
     gl.uniform1f(U.fov, cam.fov * Math.PI / 180)
     gl.uniform1f(U.alt, Math.max(.05, cam.eye[1]))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
   }
-  return {show, get settled() { return ground.settled }}
+  // Frames the GPU still has to finish. A browser lets several pile up, and then
+  // everything answers late and a journey starts with a stall.
+  const fences = []
+  function waiting() {
+    while (fences.length && (!fences[0] || gl.clientWaitSync(fences[0], 0, 0) !== gl.TIMEOUT_EXPIRED)) gl.deleteSync(fences.shift())
+    return fences.length
+  }
+  return {show, waiting, get settled() { return ground.settled }}
 }

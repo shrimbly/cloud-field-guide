@@ -13,7 +13,7 @@ export const clouds = {
   cumulus: {kind:0, name:'Cumulus', span:[11.6, 7.5, 11.6], center:2.4, focus:[0,1.75,0], distance:9.6, pitch:.23, fov:40.5, extinction:36,
     taxon:{genus:'cumulus',species:'humilis'}, variants:{species:['humilis','mediocris','congestus','fractus'], varieties:['radiatus'],
       features:{humilis:['fluctus'],mediocris:['pileus','velum'],congestus:['virga','praecipitatio','arcus','tuba','pileus','velum','pannus']},
-      forms:{'humilis+fluctus':{...bank,relief:3.2,extinction:22},'congestus+pileus':{focus:[0,5,0],distance:11,pitch:.2},'congestus+tuba':{base:1.3,focus:[0,1.2,0],distance:10.5,pitch:.12,gaze:.1},humilis:{focus:[0,1,0],pitch:.17,distance:9},congestus:{span:[11.6,10.5,11.6],center:3.9,focus:[0,3.4,0],distance:14.5,pitch:.27,rain:[0,0,1.7,2.4],drops:[-1.25,.5,.3]},
+      forms:{'humilis+fluctus':{...bank,relief:3.2,extinction:22},'congestus+pileus':{focus:[0,5,0],distance:11,pitch:.2},'congestus+tuba':{base:1.3,focus:[0,1.2,0],distance:10.5,pitch:.12,gaze:.1},humilis:{focus:[0,1,0],pitch:.17,distance:9},congestus:{span:[11.6,10.5,11.6],center:3.9,focus:[0,3.4,0],distance:14.5,pitch:.2,rain:[0,0,1.7,2.4],drops:[-1.25,.5,.3]},
         fractus:{kind:5,span:[14,4,14],center:1.2,relief:1.5,focus:[0,1.3,0],distance:6,pitch:.5,fov:55,extinction:10},
         'humilis+radiatus':{kind:5,span:[21,5,21],center:1.4,relief:.7,focus:[0,1.1,0],distance:9,pitch:.5,fov:58,extinction:30},
         'mediocris+radiatus':{kind:5,span:[21,6,21],center:1.7,relief:.75,focus:[0,1.4,0],distance:9,pitch:.5,fov:58,extinction:30}}}},

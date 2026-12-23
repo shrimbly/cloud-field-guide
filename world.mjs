@@ -84,7 +84,8 @@ const closeUp = s => marks(s).some(v => { if (v === 'pileus') return false; cons
 // `tilt`. Turning moves the cloud and its horizon together and the eye not at all.
 export function fit(at, pose, [top, bottom]) {
   const s = at.state, still = {far: 1, tilt: 0}
-  if (isRoll(s)) return still
+  // A roll crosses the whole view, higher at its near end.
+  if (isRoll(s)) return {far: 1, tilt: .045}
   const first = pose(1, 0), half = Math.tan(first.fov * Math.PI / 360), angle = y => Math.atan((1 - 2 * y) * half)
   if (isLayer(s)) {
     // Overhead, the horizon belongs in the picture. Looking down, or up at a halo
@@ -95,6 +96,10 @@ export function fit(at, pose, [top, bottom]) {
   }
   const skin = outline(s).map(p => toWorld(p, at))
   const reach = p => { const eye = eyeOf(p); let a = 9, b = -9; for (const q of skin) { const y = project(p, eye, q, 1, 1)[1]; if (y < a) a = y; if (y > b) b = y } return [a, b] }
+  // Air above it, and a little less below: a cloud that fills the sky to its top edge,
+  // or hangs in the upper half of it, looks too high.
+  const sky = bottom - top
+  top += .13 * sky; bottom -= .03 * sky
   // Room for the cap and its label.
   if (marks(s).includes('pileus')) top += .07
   const [a, b] = reach(first)

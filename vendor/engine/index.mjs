@@ -223,6 +223,14 @@ export async function createCloudRenderer(canvas,{general=false}={}){
   const field=volume(2,shapeSize,gl.RG8), light=volume(3,lightSize,gl.RGBA8);
   const layers=make('Framebuffer');
   const attachments=[0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i);
+  // Asking for the status waits for everything the GPU still has to do, so it is
+  // asked now and not while a volume is built on the way to another cloud.
+  gl.bindFramebuffer(F,layers);
+  for(const {tex} of [field,light]){
+    for(let a=0;a<4;a++)gl.framebufferTextureLayer(F,attachments[a],tex,0,a);
+    if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)
+      throw Error('Cannot render volume slices on this WebGL device.');
+  }
   const targets=[0,1].map(()=>{
     const fb=make('Framebuffer'),tex=texture(4,T,true);
     gl.bindFramebuffer(F,fb);
@@ -242,8 +250,6 @@ export async function createCloudRenderer(canvas,{general=false}={}){
         gl.viewport(0,0,size[0],size[1]);
       }
       for(let a=0;a<4;a++)gl.framebufferTextureLayer(F,attachments[a],tex,0,z+a);
-      if(z===0&&gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)
-        throw Error('Cannot render volume slices on this WebGL device.');
       values.slice=z;
       use(values);
       triangle();
