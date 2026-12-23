@@ -38,12 +38,14 @@ function picture() {
   return box
 }
 
-export function atlasButton() {
+// phone: the button shows the photo first, and the card has the link.
+export function atlasButton(phone) {
   const b = el(`<a class="dk-info panel" target="_blank" rel="noopener">${ICON.info}</a>`)
   const card = el('<div class="peek panel" aria-hidden="true"><p><strong></strong><span></span><small></small><a target="_blank" rel="noopener">Open in the Cloud Atlas</a></p></div>'), photo = picture()
   card.prepend(photo); document.querySelector('#app').append(card)
   const [name, form, by, go] = card.lastChild.children
   let list = [], shown, wait
+  if (phone) { b.setAttribute('role', 'button'); b.setAttribute('aria-expanded', false) }
   const place = () => {
     const r = b.getBoundingClientRect(), w = card.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2))
     card.style.left = `${x}px`; card.style.bottom = `${innerHeight - (b.closest('.sh, .dk-bar') ?? b).getBoundingClientRect().top + 8}px`; card.style.transformOrigin = `${r.left + r.width / 2 - x}px 100%`
@@ -54,15 +56,18 @@ export function atlasButton() {
     photo.show(shown.photo); place()
   }
   const open = () => { fill(); card.classList.add('on') }
-  const close = () => { clearTimeout(wait); card.classList.remove('on', 'held'); card.setAttribute('aria-hidden', true) }
+  const close = () => { clearTimeout(wait); card.classList.remove('on', 'held'); card.setAttribute('aria-hidden', true); if (phone) b.setAttribute('aria-expanded', false) }
   // A finger cannot hover: a tap opens the card, which then holds the link.
   let finger = false
   b.onpointerdown = e => finger = e.pointerType !== 'mouse'
   b.onclick = e => {
-    if (!finger) return close()
+    const spoken = phone && !e.detail   // a screen reader or a key
+    if (!finger && !spoken) return close()
     e.preventDefault()
     if (card.classList.contains('held')) return close()
     card.classList.add('held'); card.removeAttribute('aria-hidden'); open()
+    if (phone) b.setAttribute('aria-expanded', true)
+    if (spoken) go.focus()
   }
   addEventListener('pointerdown', e => { if (card.classList.contains('held') && !card.contains(e.target) && !b.contains(e.target)) close() }, true)
   b.onpointerenter = e => { if (e.pointerType === 'mouse') { clearTimeout(wait); wait = setTimeout(open, 120) } }
@@ -75,7 +80,7 @@ export function atlasButton() {
   const update = () => {
     const next = refs(api.state), fresh = next.findLast(r => !list.some(o => o.key === r.key))
     shown = fresh ?? next.find(r => r.key === shown.key) ?? next.at(-1); list = next
-    b.href = go.href = shown.url; b.setAttribute('aria-label', `${shown.name} in the WMO Cloud Atlas, opens in a new tab`)
+    b.href = go.href = shown.url; b.setAttribute('aria-label', phone ? `Photo of ${shown.name} from the WMO Cloud Atlas` : `${shown.name} in the WMO Cloud Atlas, opens in a new tab`)
     if (card.classList.contains('on')) fill()
   }
   update(); api.watch(update)

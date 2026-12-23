@@ -11,8 +11,10 @@ restore.innerHTML = ICON.hide
 restore.onclick = () => setBare(false)
 // Each is made when it is first needed, as when a window becomes narrow.
 const ui = document.querySelector('#ui'), sides = {}
+const sky = document.querySelector('#sky'), byMouse = sky.getAttribute('aria-label')
 const arrange = () => {
   const phone = small.matches
+  sky.setAttribute('aria-label', phone ? 'Cloud. Drag to look around, pinch to zoom.' : byMouse)
   closePop(); sides.phone?.made.rest()
   const [side, mount] = phone ? ['phone', mountSheet] : ['desk', mountDock]
   for (const s of Object.values(sides)) s.box.hidden = true

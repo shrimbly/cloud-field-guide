@@ -2,7 +2,7 @@
 // of the cloud. Pulled up, or tapped, it holds every cloud with its species, and the
 // light. The sky moves out of its way and can still be turned.
 // --p says how far it is up, from 0 to 1. style.css draws everything from that.
-import {api, clouds, EXAMPLES, FEATURES, genera, genusOf, LEVELS, lighting, lightName} from './core.mjs'
+import {api, FEATURES, genera, genusOf, LEVELS, lighting, lightName} from './core.mjs'
 import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, pop, say, segmented, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
 import {atlasButton} from './atlas.mjs'
 import {cover, short} from './screen.mjs'
@@ -22,7 +22,7 @@ function cloudPage(onEnd, body) {
     if (level === 'Low') { grid.classList.add('four'); grid.lastChild.classList.add('wide') }
     root.append(el(`<h2><strong>${level}</strong><span>${REACH[level]}</span></h2>`), grid)
   }
-  let tray, genus, shown, ends = [], opened = false
+  let tray, genus, shown, ends = [], opened = !!api.state.example
   const clear = () => { ends.forEach(f => f()); ends = [] }
   onEnd(clear)
   const update = () => {
@@ -33,6 +33,7 @@ function cloudPage(onEnd, body) {
     for (const [id, t] of tiles) if (id === k.genus) t.setAttribute('aria-expanded', opened); else t.removeAttribute('aria-expanded')
     if (!opened) { genus = k.genus; tray?.remove(); tray = null; clear(); return }
     if (genus !== k.genus || !tray) {
+      const first = !genus
       const was = b.getBoundingClientRect().top
       tray?.remove(); clear(); shown = null
       tray = el('<div class="sh-tray"><div><div class="sh-kinds"></div></div></div>')
@@ -42,18 +43,21 @@ function cloudPage(onEnd, body) {
       last.after(tray); tray.style.setProperty('--x', `${b.offsetLeft + b.offsetWidth / 2 - b.parentNode.offsetLeft}px`)
       genus = k.genus
       // What the finger is on stays under it, though a tray above has gone.
-      body.scrollTop += b.getBoundingClientRect().top - was; tray.classList.add('new')
-      queueMicrotask(() => bring(b))
+      body.scrollTop += b.getBoundingClientRect().top - was; tray.classList.toggle('new', !first)
+      queueMicrotask(() => bring(b, first))
     }
     if (shown !== key) { shown = key; clear(); tray.firstChild.firstChild.replaceChildren(...lists(k, f => ends.push(f))) }
   }
   // The genus and its tray come into view together, or as much of the tray as fits.
-  const bring = b => {
+  // On opening, a feature further down its list comes into view too.
+  const bring = (b, first) => {
     if (!tray?.isConnected) return
     const r = body.getBoundingClientRect(), top = b.getBoundingClientRect().top - r.top - 8
     const over = tray.getBoundingClientRect().top - r.top + tray.firstChild.scrollHeight + 14 - body.clientHeight
-    const by = Math.min(top, Math.max(over, Math.min(0, top)))
-    if (calm.matches) { body.scrollTop += by; return }
+    let by = Math.min(top, Math.max(over, Math.min(0, top)))
+    const on = first && tray.querySelector('[aria-checked=true]')
+    if (on) by = Math.max(by, on.getBoundingClientRect().bottom - r.top + 12 - body.clientHeight)
+    if (first || calm.matches) { body.scrollTop += by; return }
     // Along with the tray as it unfolds, which makes the room to scroll. A finger stops it.
     const from = body.scrollTop, start = performance.now(), mine = tray
     let held = false
@@ -91,16 +95,25 @@ function lists(k, onEnd) {
   const species = k.species.filter(isSpecies), scenes = k.species.filter(x => !isSpecies(x))
   if (species.length) {
     group(s.example ? 'Features and accessory clouds' : `Species of ${name.toLowerCase()}`, species, 'radio', 'sh-species', true)
-    const form = el('<p></p>'), tell = () => { say(form, kinds().species.find(x => x.on && isSpecies(x))?.form ?? ''); form.hidden = !form.textContent }; tell(); onEnd(api.watch(tell)); if (!s.example) out.push(form)
+    const form = el('<p></p>'), tell = () => { say(form, kinds().species.find(x => x.on && isSpecies(x))?.form ?? ''); form.hidden = !form.textContent }; tell(); onEnd(api.watch(tell)); out.push(form)
   } else out.push(el(`<p class="sh-none">${name} has no species${k.varieties.length ? '' : ' or varieties'}.</p>`))
   if (scenes.length) group(scenes.length > 1 ? 'Scenes' : 'Scene', scenes, 'radio', 'sh-species', true)
-  if (k.varieties.length) group('Varieties', k.varieties, 'checkbox', 'sh-vars', false)
+  if (k.varieties.length) {
+    group('Varieties', k.varieties, 'checkbox', 'sh-vars', false)
+    // What each chosen one means, brought into view when it is picked.
+    const box = out.at(-1), form = el('<p class="sh-means" aria-live="polite"></p>')
+    const tell = () => { say(form, kinds().varieties.filter(v => v.on).map(v => `${v.name}: ${v.form[0].toLowerCase()}${v.form.slice(1)}`).join('\n')); form.hidden = !form.textContent }
+    tell(); onEnd(api.watch(tell)); out.push(form)
+    box.addEventListener('click', () => form.hidden || form.scrollIntoView({block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth'}))
+  }
   return out
 }
 function lightPage(onEnd) {
   const root = el('<div><div class="sh-grid two" role="radiogroup" aria-label="Light"></div></div>')
-  root.prepend(skyStrip(onEnd))
-  const look = lighting => { const s = api.state; return {...s.example ? EXAMPLES[s.example] : {cloud: s.cloud, species: s.species}, lighting} }
+  const what = el('<h2><strong></strong><span>Drag to move it</span></h2>'), tell = () => say(what.firstChild, api.state.lighting === 'moon' ? 'Moon' : 'Sun')
+  tell(); onEnd(api.watch(tell)); root.prepend(what, skyStrip(onEnd))
+  // Always a cumulus: a grey layer looks much the same in every light.
+  const look = lighting => ({cloud: 'cumulus', species: 'humilis', lighting})
   for (const id of Object.keys(lighting)) root.lastChild.append(tile({name: lightName(id), look: () => look(id), run: () => api.set({lighting: id})}, onEnd, () => api.state.lighting === id))
   return root
 }
@@ -124,13 +137,16 @@ export function mountSheet(root) {
   const card = sheet.querySelector('.sh-card'), full = sheet.querySelector('.sh-full'), head = sheet.querySelector('.sh-head'), body = sheet.querySelector('.sh-body')
   const name = sheet.querySelector('.sh-name'), light = sheet.querySelector('.sh-light')
   const seg = segmented('Show'); head.append(seg)
-  const atlas = atlasButton(); atlas.classList.remove('panel'); atlas.classList.add('sh-round'); light.before(atlas)
+  const atlas = atlasButton(true); atlas.classList.remove('panel'); atlas.classList.add('sh-round'); light.before(atlas)
   // An iPhone has no full screen for pages.
   const names = ['shuffle', 'pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide']
   const more = el(`<button class="sh-more" aria-label="More tools" aria-haspopup="menu" aria-expanded="false">${ICON.more}</button>`)
   more.onclick = () => pop(more, toolMenu(names), {align: 'end'})
+  // While the sky is paused, a way to start it again.
+  const resume = el(`<button class="sh-more sh-resume" aria-label="Resume">${ICON.play}</button>`)
+  resume.onclick = () => api.pause()
   // Where the card rests, for the framing of the cloud, whatever the sheet is doing.
-  root.append(more, el('<i class="sh-rest"></i>'), sheet)
+  root.append(more, resume, el('<i class="sh-rest"></i>'), sheet)
 
   // ---- Pages: only the one on show exists ---------------------------------------------
   let tall = 400, low = 80, page, ends = [], open = false
@@ -236,9 +252,10 @@ export function mountSheet(root) {
 
   let lamp
   const update = () => {
-    link = location.search
+    link = location.search; resume.hidden = !api.paused
     const [title, line] = words()
-    say(name.firstChild, title); say(name.lastChild, line)
+    say(name.firstChild, title)
+    if (name.lastChild.textContent !== line) { say(name.lastChild, line); if (card.offsetHeight !== low) measure() }
     const glow = lightName(api.state.lighting)
     if (lamp !== glow) { lamp = glow; light.setAttribute('aria-label', `Light, ${glow}`); light.innerHTML = api.state.lighting === 'moon' ? ICON.moon : ICON.sun }
   }

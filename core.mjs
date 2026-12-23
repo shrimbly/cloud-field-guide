@@ -450,9 +450,15 @@ export async function start() {
       const [{canvas, engine}] = layers.live
       engine.still(lit(state, 'viewer-sky', air.base, air.top, eyeOf(resting)[1]), {yaw: resting.yaw, pitch: resting.pitch, fov: resting.fov, position: toScene(eyeOf(resting), here)}, t, 16)
       show([canvas, null], 0, resting)
-      sky.toBlob(b => Object.assign(document.createElement('a'), {
+      // A phone has a sheet of its own for keeping or sending a picture.
+      const save = b => Object.assign(document.createElement('a'), {
         href: URL.createObjectURL(b), download: `cloud-field-guide-${state.cloud}-${classification(state).label.replace(/ /g, '-')}-${state.seed}.png`
-      }).click())
+      }).click()
+      sky.toBlob(b => {
+        const file = new File([b], `${nameOf(state)}.png`, {type: 'image/png'})
+        if (!small.matches || !navigator.canShare?.({files: [file]})) return save(b)
+        navigator.share({files: [file]}).catch(e => { if (e.name !== 'AbortError') save(b) })
+      })
     }
     function tick(now) {
       // Never more than two frames ahead of the GPU.
