@@ -666,14 +666,15 @@ function unveil() {
   window.loadingCloud?.postMessage('stop')
   seen = true; $('#loading').classList.add('seen')
   // The full maps of the land and the second engine keep the page busy. They come once this has faded.
-  setTimeout(() => { window.loadingCloud?.terminate(); clear() }, 1100)
+  // With no click to wait for, they come after the controls instead.
+  setTimeout(() => { window.loadingCloud?.terminate(); if (!entered) clear() }, 1100)
 }
-// and after the click the controls come.
+// and after the click the controls come. Later visits have no click.
 function reveal() {
   const screen = $('#loading'), {classList} = document.body
   up = true; status.hidden = status.classList.contains('quiet'); $('#ui').inert = false
   classList.add('up', 'arriving'); screen.classList.add('done')
-  setTimeout(() => { screen.remove(); classList.remove('arriving') }, 1000)
+  setTimeout(() => { screen.remove(); classList.remove('arriving'); clear() }, 1150)
 }
 export async function start() {
   meter = createMeter($('#meter')); ruler = createRuler($('#ruler')); scaleBar = createScaleBar($('#scale')); tags = createTags($('#tags')); pointer = createPointer($('#pointer'), id => FEATURES[id].name)
