@@ -139,7 +139,7 @@ export function mountSheet(root) {
   const seg = segmented('Show'); head.append(seg)
   const atlas = atlasButton(true); atlas.classList.remove('panel'); atlas.classList.add('sh-round'); light.before(atlas)
   // An iPhone has no full screen for pages.
-  const names = ['shuffle', 'pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide']
+  const names = ['shuffle', 'pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide', 'credits']
   const more = el(`<button class="sh-more" aria-label="More tools" aria-haspopup="menu" aria-expanded="false">${ICON.more}</button>`)
   more.onclick = () => pop(more, toolMenu(names), {align: 'end'})
   // While the sky is paused, a way to start it again.
@@ -160,7 +160,14 @@ export function mountSheet(root) {
   }
 
   // ---- Up and down ------------------------------------------------------------------
-  const at = p => app.style.setProperty('--p', p)
+  let moved = 0
+  const at = p => { moved = performance.now(); app.style.setProperty('--p', p) }
+  // Read from the page only while the sheet moves. The camera goes along with it, finger
+  // or spring, over the same stretch as the sky (--move in style.css).
+  cover.up = () => {
+    if (performance.now() - moved > 900 && !pull?.on) return open ? 1 : 0
+    return Math.max(0, Math.min(1, (parseFloat(getComputedStyle(app).getPropertyValue('--p')) - .2) / .8)) || 0
+  }
   const measure = () => {
     const h = app.clientHeight
     tall = short.matches ? h : Math.min(580, Math.round(h * .62)); low = card.offsetHeight
@@ -168,6 +175,9 @@ export function mountSheet(root) {
     // The sky moves so that what was in the middle of the free part stays there.
     const free = h - low - 14, lift = short.matches ? 0 : Math.round((free - (h - tall)) / 2 * .8)
     app.style.setProperty('--rise', `${lift}px`)
+    // The camera frames the cloud for what is left above the open sheet.
+    const view = document.querySelector('#view').offsetTop
+    cover.free = short.matches ? null : [16 - view + lift, h - tall - 10 - view + lift]
     tell()
   }
   const tell = () => {
@@ -243,11 +253,12 @@ export function mountSheet(root) {
   }, {passive: false})
   body.addEventListener('touchend', drop); body.addEventListener('touchcancel', drop)
 
-  // A tap on the sky puts the sheet away. A drag still turns the cloud.
+  // A tap on the sky puts the sheet away, unless it was on a cloud to go back to
+  // (`refocus` in core.mjs). A drag still turns the cloud.
   const sky = document.querySelector('#sky')
   let touch
   sky.addEventListener('pointerdown', e => touch = e.isPrimary && open ? [e.clientX, e.clientY, e.timeStamp] : null)
-  sky.addEventListener('pointerup', e => { if (touch && open && Math.hypot(e.clientX - touch[0], e.clientY - touch[1]) < 8 && e.timeStamp - touch[2] < 400) rest() })
+  sky.addEventListener('pointerup', e => { if (touch && open && !e.defaultPrevented && Math.hypot(e.clientX - touch[0], e.clientY - touch[1]) < 8 && e.timeStamp - touch[2] < 400) rest() })
   addEventListener('keydown', e => { if (e.key === 'Escape' && open && !document.querySelector('.pop:not(.gone)')) { rest(); name.focus({preventScroll: true}) } })
 
   let lamp
@@ -263,5 +274,5 @@ export function mountSheet(root) {
   document.fonts.ready.then(measure)
   new ResizeObserver(measure).observe(app); new ResizeObserver(seg.settle).observe(seg)
   short.addEventListener('change', () => { closePop(); rest() })
-  return {rest: () => { rest(); cover.edges = null; cover.lift = 0 }}
+  return {rest: () => { rest(); cover.edges = null; cover.lift = 0; cover.free = null; cover.up = () => 0 }}
 }

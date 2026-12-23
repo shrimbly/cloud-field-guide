@@ -1,8 +1,9 @@
 // One world in real kilometres. Every cloud has a place in it, and the camera
 // moves through it, so sizes on screen can be compared at any moment.
-import {clouds, direction, marks, resolve} from './vendor/engine/index.mjs'
+import {clouds, direction, lighting, marks, resolve} from './vendor/engine/index.mjs'
 import {grid} from './vendor/engine/forms.mjs'
 import {shapeOf} from './vendor/engine/shapes.mjs'
+import {small} from './screen.mjs'
 
 // A pose looks at a point from a distance. Poses blend; cameras do not.
 export function eyeOf(p) {
@@ -78,23 +79,41 @@ export function outline({cloud, seed, species, varieties = [], features}) {
 // A feature can bring a view of its own, close up on the part it is about. A
 // pileus sits on the very top of its cloud, so that one is shown whole.
 const closeUp = s => marks(s).some(v => { if (v === 'pileus') return false; const f = clouds[s.cloud].variants?.forms?.[`${s.species ?? ''}+${v}`]; return f && ['focus', 'distance', 'gaze'].some(k => k in f) })
+const WIDER = 1.35  // how much more a layer shows of itself above the open sheet
 const SIDE = .04   // room at each side of a tall screen, of its width
 // The controls cover the lower part of the sky, so a cloud is centred in what they
 // leave free. `area` is the free part, from 0 at the top of the picture to 1.
 // `pose(far, tilt)` is the view from `far` times the usual distance, turned up by
 // `tilt`. Turning moves the cloud and its horizon together and the eye not at all.
 // On a tall screen it has to fit from side to side as well: `aspect` is width to height.
-export function fit(at, pose, [top, bottom], aspect = 1) {
+// `tight` is the part above the open sheet of a phone, when the view is for that.
+export function fit(at, pose, area, aspect = 1, tight) {
+  let [top, bottom] = tight ?? area
   const s = at.state, still = {far: 1, tilt: 0}
   // A roll crosses the whole view, higher at its near end.
-  if (isRoll(s)) return {far: 1, tilt: .045}
+  if (isRoll(s) && !tight) return {far: 1, tilt: .045}
   const first = pose(1, 0), half = Math.tan(first.fov * Math.PI / 360), angle = y => Math.atan((1 - 2 * y) * half)
+  // What is in the middle of the whole sky goes to the middle of the part that is left.
+  const middle = ([a, b]) => (a + b) / 2, moved = tight && angle(middle(area)) - angle(middle(tight))
+  if (isRoll(s)) return {far: 1, tilt: .045 + moved}
   if (isLayer(s)) {
     // Overhead, the horizon belongs in the picture. Looking down, or up at a halo
     // or a hole, it does not.
-    const {gaze} = resolve(s.cloud, s.species, marks(s))
+    const {gaze, hole} = resolve(s.cloud, s.species, marks(s))
+    if (tight && first.pitch > 0) {
+      // A wider lens, so that the low strip above the sheet still holds a stretch of the
+      // layer, from the horizon up. A halo has the sun in the middle instead.
+      const lens = pose(1, 0, 0, WIDER), half = Math.tan(lens.fov * Math.PI / 360), angle = y => Math.atan((1 - 2 * y) * half)
+      if (clouds[s.cloud].sunward) return {far: 1, tilt: lighting[s.lighting].elevation * Math.PI / 180 - angle(middle(tight)) - first.pitch, wide: WIDER}
+      if (gaze !== undefined && hole) return {far: 1, tilt: angle(middle(area)) - angle(middle(tight)), wide: WIDER}
+      // Thin ice pales in the haze low in the sky, so there the horizon is let go.
+      return {far: 1, tilt: -angle(bottom + (at.alt.base > 5 ? .14 : -.04)) - first.pitch, wide: at.alt.base > 5 ? 1 : WIDER}
+    }
     if (first.pitch <= 0 || gaze !== undefined || clouds[s.cloud].sunward) return still
-    return {far: 1, tilt: Math.min(0, -angle(bottom - .05) - first.pitch)}
+    // Close under stratocumulus a tall screen would be filled by the one cloud overhead,
+    // so there it looks further out along the layer.
+    const land = s.cloud === 'stratocumulus' && aspect < 1 ? .17 : .05
+    return {far: 1, tilt: Math.min(0, -angle(bottom - land) - first.pitch)}
   }
   const skin = outline(s).map(p => toWorld(p, at))
   const reach = p => { const eye = eyeOf(p); let a = 9, b = -9; for (const q of skin) { const y = project(p, eye, q, 1, 1)[1]; if (y < a) a = y; if (y > b) b = y } return [a, b] }
@@ -105,7 +124,7 @@ export function fit(at, pose, [top, bottom], aspect = 1) {
   // Room for the cap and its label.
   if (marks(s).includes('pileus')) top += .07
   const [a, b] = reach(first)
-  if (closeUp(s) && (a < 0 || b > 1)) return still
+  if (closeUp(s) && (a < 0 || b > 1)) return tight ? {far: 1, tilt: moved} : still
   let far = 1, tilt = 0, turn = 0
   // From side to side, only where it is thick enough to stand out: not the thin rim of
   // an anvil. The skin holds the bottom and the top of each column in turn.
@@ -125,6 +144,8 @@ export function fit(at, pose, [top, bottom], aspect = 1) {
   return {far, tilt, turn}
 }
 // A volutus is over a hundred km long and runs across the view.
+// A layer that is seen from above. None on offer is: stratocumulus is met from below.
+export const fromAbove = s => resolve(s.cloud, s.species, marks(s)).pitch < 0 && s.cloud !== 'stratocumulus'
 export const isRoll = s => s.species === 'volutus'
 // From one end to the other, km, where it is thick enough to see.
 export function rollLength({cloud, seed, species, varieties = [], features}, alt) {
@@ -199,7 +220,7 @@ function beside(a, b, side) {
 // fades in as the camera backs away, and the other fades out as it closes in. A layer runs to the horizon
 // from a ragged edge level with the other cloud, so it reads as a level in the sky
 // rather than an object. `area` is the part of the picture the controls leave free.
-export function overview(from, to, now, restAt, aspect, area, side) {
+export function overview(from, to, now, restAt, aspect, area, side, tight) {
   const layers = [from, to].map(c => isLayer(c.state)), goal = restAt({...to, x: 0, z: 0}), rest = eyeOf(goal), eye = eyeOf(now), yaw = now.yaw
   const [top0, bottom] = area, named = [top0 + NAME, bottom - .02]
   // The new cloud stands beside the old one, wherever that is. Only when the old one is
@@ -232,15 +253,23 @@ export function overview(from, to, now, restAt, aspect, area, side) {
     const gap = high.alt.base - low.alt.top, place = {x: x - rest[0], z: edge + INSIDE - rest[2], edge, plane: edge + 3}
     if (gap > .8) {
       // One above the other: look between them.
-      const distance = clamp(gap * 3, 8, 20), y = (low.alt.top + high.alt.base) / 2
+      const y = (low.alt.top + high.alt.base) / 2
+      // Above the open sheet there is less height for the pair: from farther back.
+      let distance = clamp(gap * 3, 8, 20), tilt = 0
+      if (tight) {
+        const up = angleAt(top0 + .05) - angleAt(bottom - .03)
+        distance = Math.max(distance, (high.alt.top - low.alt.base) / 2 / Math.tan(up / 2)); tilt = -(angleAt(top0 + .05) + angleAt(bottom - .03)) / 2
+      }
       const tag = c => [x + (c === from ? -1 : 1) * distance * TAN * aspect * .22, c.alt.top, edge + 1]
-      return {...place, pose: posed([x, y, edge - distance], 0, distance), tags: [tag(from), tag(to)]}
+      return {...place, pose: posed([x, y, edge - distance], tilt, distance), tags: [tag(from), tag(to)]}
     }
     // At the same level: side by side, with a front between them.
-    const down = [from, to].some(c => resolve(c.state.cloud, c.state.species, marks(c.state)).pitch < 0)
+    const down = [from, to].some(c => fromAbove(c.state))
     const distance = 9, y = down ? high.alt.top + 2 : Math.max(.3, low.alt.base - 2.4), top = Math.max(from.alt.top, to.alt.top)
     const side = distance * TAN * aspect * .29
-    return {...place, front: x, pose: posed([x, y, edge - distance], down ? -.1 : .12, distance), tags: [[x - side, top, edge + 1], [x + side, top, edge + 1]]}
+    // Above the open sheet, the horizon stands at the foot of what is left.
+    const tilt = tight ? -angleAt(bottom - .04) : down ? -.1 : .12
+    return {...place, front: x, pose: posed([x, y, edge - distance], tilt, distance), tags: [[x - side, top, edge + 1], [x + side, top, edge + 1]]}
   }
   const [solid, layer] = layers[0] ? [to, from] : [from, to], a = widthOf(solid), {base, top} = layer.alt
   side = astray ? inward * (layers[0] ? -1 : 1) : yaw < -.3 ? -1 : 1
@@ -248,7 +277,11 @@ export function overview(from, to, now, restAt, aspect, area, side) {
   const aside = side * (a * .5 + a * .45 * .55 * aspect)
   let distance = a * 1.12 / TAN / aspect + a * .3, y
   if (base > 3 && solid.alt.base > base - .3) y = base * .5     // up at both, the layer behind and lower
-  else if (solid.alt.top > base || top < solid.alt.base) y = top + distance * .15   // down on a floor of cloud
+  else if (solid.alt.top > base || top < solid.alt.base) {
+    // Down on a floor of cloud. A phone looks along under it instead, and so does any
+    // screen for stratocumulus: no climb over the layer, and no dive through it.
+    y = (small.matches || layer.state.cloud === 'stratocumulus') && !fromAbove(layer.state) ? clamp(base * .5, .3, 2) : top + distance * .15
+  }
   else { distance = Math.max(distance, base * 1.7); y = Math.min(base * .3, solid.alt.base + .3) }   // up at a ceiling
   // The edge shows a little inside its line, level with the cloud's near side.
   const face = a * .13, start = face + 3

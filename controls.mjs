@@ -20,7 +20,8 @@ export const ICON = {
   moon: draw('<path d="M13.1 9.6A5.6 5.6 0 0 1 6.4 2.9a5.6 5.6 0 1 0 6.7 6.7z"/>'),
   info: draw('<circle cx="8" cy="8" r="5.75"/><path d="M8 7.6v3.2M8 5.2v.01"/>'),
   more: draw('<path d="M3.5 8v.01M8 8v.01M12.5 8v.01" stroke-width="2.2"/>'),
-  hide: draw('<path d="M2.5 3.5h11v9h-11zM6.25 3.5v9"/>')
+  hide: draw('<path d="M2.5 3.5h11v9h-11zM6.25 3.5v9"/>'),
+  credits: draw('<path d="M8 13.25S2.5 10.2 2.5 6.4A2.9 2.9 0 0 1 8 5.1a2.9 2.9 0 0 1 5.5 1.3c0 3.8-5.5 6.85-5.5 6.85z"/>')
 }
 
 export const setBare = on => { closePop(); document.body.classList.toggle('bare', on) }
@@ -28,17 +29,20 @@ const ACTIONS = {
   pause: {tip: () => api.paused ? 'Play' : 'Pause', key: 'Space', run: () => api.pause(), icon: () => api.paused ? ICON.play : ICON.pause},
   reset: {tip: () => 'Reset view', key: 'R', run: () => api.reset()},
   shuffle: {tip: () => 'New variation', key: 'N', run: () => api.shuffle()},
-  measure: {tip: () => api.measured ? 'Hide scale' : 'Show scale', key: 'S', run: () => api.measure(), pressed: () => api.measured},
+  measure: {tip: () => api.measured ? 'Hide scale' : 'Show scale', key: 'M', run: () => api.measure(), pressed: () => api.measured},
   still: {tip: () => 'Save image', run: () => api.still()},
   full: {tip: () => 'Full screen', key: 'F', run: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})},
-  hide: {tip: () => 'Hide controls', key: 'H', run: () => setBare(!document.body.classList.contains('bare'))}
+  hide: {tip: () => 'Hide controls', key: 'H', run: () => setBare(!document.body.classList.contains('bare'))},
+  credits: {tip: () => 'Credits', run: from => pop(from, creditsPanel, {align: 'end'}), apart: true}
 }
 // The tools as a list with names.
 export const toolMenu = names => () => {
   const root = el('<div class="menu named" role="menu"></div>')
   for (const name of names) {
     const a = ACTIONS[name], b = el(`<button role="menuitem">${a.icon ? a.icon() : ICON[name]}<span class="label">${a.tip()}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}</button>`)
-    b.onclick = () => { closePop(); a.run() }
+    // What opens in place of the menu grows from the same button.
+    b.onclick = () => { const {from} = shut; closePop(); a.run(from) }
+    if (a.apart) root.append(el('<i class="rule"></i>'))
     root.append(b)
   }
   arrows(root)
@@ -169,7 +173,7 @@ export function pop(from, build, {side = 'below', align = 'start', over = from} 
   }
   close.from = from; shut = close
   addEventListener('pointerdown', away, true); addEventListener('keydown', away, true); addEventListener('resize', close)
-  ;(box.querySelector('[aria-checked=true]') ?? box.querySelector('button, input'))?.focus({preventScroll: true})
+  ;(box.querySelector('[aria-checked=true]') ?? box.querySelector('button, input, a'))?.focus({preventScroll: true})
   return box
 }
 
@@ -266,6 +270,23 @@ export const lightPanel = onEnd => {
   arrows(row); root.append(skyStrip(onEnd), row)
   return root
 }
+
+// ---- Credits: who made this, and what it is made from ------------------------------
+// The land is credited only here, in the words LINZ asks for, so that part has to stay.
+const mark = d => `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`
+const X = mark('M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z')
+const GITHUB = mark('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12')
+const link = (url, html, label) => `<a href="${url}" target="_blank" rel="noopener"${label ? ` aria-label="${label}"` : ''}>${html}</a>`
+const creditsPanel = () => el(`<div class="credits" role="dialog" aria-label="Credits">
+  <p class="maker">${link('https://x.com/ReflctWillie', `<span>Made by Willie</span>${X}`, 'Made by Willie, on X')}${link('https://github.com/shrimbly', GITHUB, 'Willie on GitHub')}</p>
+  <h2>Cloud engine</h2>
+  <p>Built on ${link('https://github.com/lovisdotio/cloud-lab', 'Cloud Lab')} by Lovis Odin, under the MIT License.</p>
+  <p class="who">${link('https://github.com/lovisdotio', `${GITHUB}GitHub`, 'Lovis Odin on GitHub')}${link('https://x.com/OdinLovis', `${X}@OdinLovis`, 'Lovis Odin on X')}</p>
+  <h2>Cloud types and photos</h2>
+  <p>${link('https://cloudatlas.wmo.int/', 'International Cloud Atlas')}, World Meteorological Organization. Each photo belongs to its photographer, named beside it.</p>
+  <h2>Land</h2>
+  <p>The Wairarapa. Contains data sourced from the ${link('https://data.linz.govt.nz/', 'LINZ Data Service')} licensed for reuse under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, changed for this app: heights made by Geographx, and satellite photos from the European Space Agency and Planet.</p>
+</div>`)
 
 // ---- A segmented control whose marker slides to the choice -------------------------
 export function segmented(label) {

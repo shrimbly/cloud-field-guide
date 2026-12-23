@@ -99,9 +99,16 @@ void main(){
   float d=side.x/thick,k=(exp(-d*d*1.4)+.13*exp(-abs(d)*.75)*smoothstep(7.,3.,abs(d)))*side.y*strength*textureLod(glowTex,gl_FragCoord.xy/resolution,0.).a;
   frag=vec4(k*vec3(.93,.95,1.),k);
 }`;
-async function source(name){
-  const response=await fetch(new URL(name,import.meta.url));
+const cellBytes=3538944;            // the size of cells.dat, unpacked
+async function source(name,arrived){
+  let response=await fetch(new URL(name,import.meta.url));
   if(!response.ok)throw Error('Cloud Lab could not load '+name);
+  if(arrived&&response.body){
+    let come=0;
+    response=new Response(response.body.pipeThrough(new TransformStream({transform(part,out){
+      come+=part.length;arrived(Math.min(1,come/cellBytes));out.enqueue(part);
+    }})));
+  }
   return name.endsWith('.dat')?new Uint8Array(await response.arrayBuffer()):response.text();
 }
 const shapeSize=[160,112,160],lightSize=[96,72,96];
@@ -113,11 +120,12 @@ const cloudShafts=new Set(['cumulus','cumulonimbus']);
 function optical(v){return v.includes('opacus')?2.4:1;}
 // general: always draw with the camera pass that can do every kind. It suits small
 // pictures of many different clouds, where a pass of its own costs more than it saves.
-export async function createCloudRenderer(canvas,{general=false}={}){
+// arrived: told how much of the largest file has come, from 0 to 1.
+export async function createCloudRenderer(canvas,{general=false,arrived}={}){
   const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,
     preserveDrawingBuffer:true,powerPreference:'high-performance'});
   if(!gl)throw Error('Cloud Lab needs WebGL 2. Enable graphics acceleration and reload.');
-  const [shared,bake,trace,cells,fall,spark]=await Promise.all(['volume.glsl','bake.glsl','trace.glsl','cells.dat','ice.glsl','lightning.glsl'].map(source));
+  const [shared,bake,trace,cells,fall,spark]=await Promise.all(['volume.glsl','bake.glsl','trace.glsl','cells.dat','ice.glsl','lightning.glsl'].map(name=>source(name,name==='cells.dat'?arrived:undefined)));
   const resources=[];
   function make(type){
     const id=gl['create'+type]();

@@ -20,7 +20,7 @@ export function createMeter(root) {
   // A finger cannot hover, so on a phone the heights show for a moment by themselves.
   let told, until
   const tell = text => {
-    if (told === text) return
+    if (told === text || !document.body.classList.contains('up')) return   // not behind the loading screen
     told = text; clearTimeout(until)
     until = setTimeout(() => { root.classList.toggle('told', small.matches); until = setTimeout(() => root.classList.remove('told'), 3500) }, 400)
   }

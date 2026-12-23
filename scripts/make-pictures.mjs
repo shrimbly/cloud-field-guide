@@ -22,7 +22,7 @@ const b = await chromium.launch({executablePath: shell, args: ['--use-angle=meta
 try {
   const have = globSync(join(out, '*.jpg')).map(f => basename(f))
   const p = await b.newPage({reducedMotion: 'reduce'})
-  await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.waitForFunction(() => document.querySelector('#status').hidden)
+  await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.click('#loading button'); await p.waitForFunction(() => document.querySelector('#status').hidden)
   const {look, list} = await p.evaluate(async have => {
     const T = await import('/thumbs.mjs'), {everyLook} = await import('/controls.mjs'), E = await import('/vendor/engine/index.mjs'), {drawn} = await import('/pictures/index.mjs').catch(() => ({drawn: {}})), look = await T.lookNow, list = [], seen = new Set()
     for (const what of everyLook()) for (const lighting of Object.keys(E.lighting)) {

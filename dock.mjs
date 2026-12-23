@@ -39,7 +39,7 @@ export function mountDock(root) {
   light.onclick = () => pop(light, lightPanel, above)
   $('.dk-new').onclick = api.shuffle
   const top = el(`<button class="dk-tools panel" aria-label="More tools" aria-haspopup="menu" aria-expanded="false">${ICON.more}</button>`)
-  top.onclick = () => pop(top, toolMenu(['pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide']), {align: 'end'})
+  top.onclick = () => pop(top, toolMenu(['pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide', 'credits']), {align: 'end'})
 
   // Pointing at a species shows what it looks like. A pause before the first, none between neighbours.
   let species = [], aimed, wait

@@ -17,6 +17,24 @@ export const LEVEL = .12                 // km above the sea of the plain, from 
 // A place on the grid, and the compass bearing of the view along +z there.
 export const placeOf = (east, north, bearing) => [east - NEAR.east, north - NEAR.north, bearing * rad]
 
+// Everything the maps show, in km from the middle of the near one: west, east, south, north.
+export const LAND = [FAR.east - NEAR.east - FAR.side / 2, FAR.east - NEAR.east + FAR.side / 2, FAR.north - NEAR.north - FAR.side / 2, FAR.north - NEAR.north + FAR.side / 2]
+// How high the land stands there above the plain, km, for the camera to keep clear of.
+// The first row of a map is its south edge. North of the map the land is mirrored, and
+// elsewhere there is the sea.
+const rows = {}
+export function heightAt(east, north) {
+  const read = ({h, n}, u, v) => {
+    const x = Math.min(n - 1.001, Math.max(0, u * n - .5)), y = Math.min(n - 1.001, Math.max(0, v * n - .5)), i = x | 0, j = y | 0, a = x - i, b = y - j
+    const at = (i, j) => h[j * n + i]
+    return ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b) * 5e-5 - .01 - LEVEL
+  }
+  const u = east / NEAR.side + .5, v = north / NEAR.side + .5
+  if (rows.near && Math.max(Math.abs(u - .5), Math.abs(v - .5)) < .48) return read(rows.near, u, v)
+  const x = (east - LAND[0]) / FAR.side, y = (north - LAND[2]) / FAR.side
+  return rows.far && x > 0 && x < 1 && y > 0 && y < 2 ? read(rows.far, x, y > 1 ? 2 - y : y) : -LEVEL
+}
+
 // How far below level the horizon lies, as a sine, for an eye at a height in km.
 export const dipOf = h => Math.sqrt(h * (h + 2 * EARTH)) / (EARTH + h)
 
@@ -264,17 +282,23 @@ export function build(gl, type, src) {
   return sh
 }
 // The land is large, so it waits until the first cloud has all it needs.
-let begin
-const turn = new Promise(r => begin = r)
-export const loadLand = () => begin()
+// Unpacking the full maps keeps the page busy, and that waits until the sky of the loading screen has cleared.
+let begin, clear
+const turn = new Promise(r => begin = r), room = new Promise(r => clear = r)
+export const loadLand = after => { begin(); after.then(clear) }
 const file = name => turn.then(() => fetch(new URL('ground/' + name, import.meta.url))).then(r => { if (!r.ok) throw Error(name); return r })
 // Phones and tablets get the maps at half size, to spare their memory and the wait.
 // scripts/make-small.py makes those.
 const small = matchMedia('(pointer: coarse)').matches
-const image = async (name, sized) => createImageBitmap(await (await file(small && sized ? name.replace('.', '-small.') : name)).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+async function image(name, sized) {
+  const b = await (await file(small && sized ? name.replace('.', '-small.') : name)).blob()
+  if (sized) await room
+  return createImageBitmap(b, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+}
 // Heights are stored in 1/20 m above -10 m, each row less the one before it, low bytes first.
-async function heights(name) {
+async function heights(name, wait) {
   const b = new Uint8Array(await new Response((await file(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  if (wait) await room
   const half = b.length / 2, n = Math.sqrt(half), h = new Uint16Array(half)
   for (let i = 0; i < half; i++) h[i] = b[i] + (b[half + i] << 8) + (i < n ? 0 : h[i - n])
   return {h, n}
@@ -299,7 +323,7 @@ export function createGround(gl, prog) {
   const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
   // Without this the heights cannot be scaled down for the distance.
   gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_midfloat')
-  let ready = 0, since = 0
+  let ready = 0, since = 0, whole = 0
   const texture = (unit, target, wrap, mips) => {
     const t = gl.createTexture()
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t)
@@ -313,23 +337,46 @@ export function createGround(gl, prog) {
   ;['colourTex', 'coverTex', 'heightTex', 'crownTex', 'shade0', 'shade1'].forEach((n, i) => gl.uniform1i(at(n), 2 + i))
   ;['form0', 'form1', 'farColourTex', 'farCoverTex', 'farHeightTex'].forEach((n, i) => gl.uniform1i(at(n), 8 + i))
   const T = gl.TEXTURE_2D
+  // The maps, with the side of each at its full size and the size of a small one.
   const maps = {}
-  for (const unit of [2, 3, 4, 5, 10, 11, 12]) { maps[unit] = texture(unit, T, unit === 5 ? gl.REPEAT : gl.CLAMP_TO_EDGE, true); gl.texImage2D(T, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.generateMipmap(T) }
+  const add = (unit, format, side, half) => {
+    maps[unit] = {t: texture(unit, T, unit === 5 ? gl.REPEAT : gl.CLAMP_TO_EDGE, true), format, side: half && small ? side / 2 : side, blur: 0}
+    gl.texImage2D(T, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.generateMipmap(T)
+  }
+  add(2, gl.SRGB8_ALPHA8, 4096, true); add(3, gl.RG8, 4096, true); add(4, gl.RGBA16F, 2048)
+  add(10, gl.SRGB8_ALPHA8, 3072, true); add(11, gl.RG8, 3072, true); add(12, gl.RGBA16F, 1536); add(5, gl.RGBA8, 1024)
   let relief = 0
   // One picture a frame, so that no frame has to wait for them all.
   const jobs = []
-  const put = (unit, data) => jobs.push(() => {
+  // A light version of each map comes first. It fills the coarse levels of the texture,
+  // and the finer ones stay out of use until the full map is there. Then it sharpens.
+  const put = (unit, size, data) => jobs.push(() => {
+    const m = maps[unit], level = Math.log2(m.side / size)
     gl.activeTexture(gl.TEXTURE0 + unit); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    data(); gl.generateMipmap(T); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    if (!m.made) { gl.texStorage2D(T, Math.floor(Math.log2(m.side)) + 1, m.format, m.side, m.side); m.made = true }
+    gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, level)
+    data(level); gl.generateMipmap(T)
+    gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0)
+    if (level) { m.blur = level; gl.texParameterf(T, gl.TEXTURE_MIN_LOD, level) } else m.sharp = performance.now()
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   })
+  const sharpen = () => {
+    for (const unit in maps) {
+      const m = maps[unit]
+      if (!m.blur || !m.sharp) continue
+      const k = Math.min(1, (performance.now() - m.sharp) / 900)
+      gl.activeTexture(gl.TEXTURE0 + +unit); gl.texParameterf(T, gl.TEXTURE_MIN_LOD, m.blur * (1 - k * k * (3 - 2 * k)))
+      if (k === 1) m.blur = 0
+    }
+  }
   const slopes = gl.createProgram()
   gl.attachShader(slopes, build(gl, gl.VERTEX_SHADER, full)); gl.attachShader(slopes, build(gl, gl.FRAGMENT_SHADER, RELIEF)); gl.linkProgram(slopes)
   const raise = (unit, side) => ({h, n}) => {
+    rows[unit === 4 ? 'near' : 'far'] = {h, n}   // for heightAt
     for (const v of h) if (v * 5e-5 - .01 - LEVEL + .02 > relief) relief = v * 5e-5 - .01 - LEVEL + .02
-    put(unit, () => {
+    put(unit, n, level => {
       const raw = gl.createTexture(), fb = gl.createFramebuffer()
-      gl.texImage2D(T, 0, gl.RGBA16F, n, n, 0, gl.RGBA, gl.HALF_FLOAT, null)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, maps[unit], 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, maps[unit].t, level)
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(T, raw)
       gl.texImage2D(T, 0, gl.R16UI, n, n, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, h)
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(T, k, gl.NEAREST)
@@ -340,13 +387,18 @@ export function createGround(gl, prog) {
       gl.activeTexture(gl.TEXTURE0 + unit)
     })
   }
-  const paint = (unit, name) => image(name + '.jpg', true).then(b => put(unit, () => gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, b)))
-  const mark = (unit, name) => image(name + '-cover.png', true).then(b => put(unit, () => gl.texImage2D(T, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, b)))
+  const paint = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => gl.texSubImage2D(T, level, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b)))
+  const mark = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => gl.texSubImage2D(T, level, 0, 0, gl.RG, gl.UNSIGNED_BYTE, b)))
+  const appear = () => jobs.push(() => { if (!ready) { ready = 1; since = performance.now() } })
   const loaded = Promise.all([
-    paint(2, 'near'), mark(3, 'near'), paint(10, 'far'), mark(11, 'far'),
-    image('crowns.png').then(b => put(5, () => gl.texImage2D(T, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b))),
-    heights('near.gz').then(raise(4, NEAR.side)), heights('far.gz').then(raise(12, FAR.side))
-  ]).then(() => jobs.push(() => { ready = 1; since = performance.now() }))
+    paint(2, 'near-first.webp'), mark(3, 'near-cover-first.webp'), paint(10, 'far-first.webp'), mark(11, 'far-cover-first.webp'), paint(5, 'crowns-first.webp'),
+    heights('near-first.gz').then(raise(4, NEAR.side)), heights('far-first.gz').then(raise(12, FAR.side))
+  ]).then(appear, () => {}).then(() => Promise.all([
+    // The nearest land is the most of the view, so it goes first.
+    paint(2, 'near.jpg', true), heights('near.gz', true).then(raise(4, NEAR.side)), mark(3, 'near-cover.png', true)
+  ])).then(() => Promise.all([
+    paint(10, 'far.jpg', true), mark(11, 'far-cover.png', true), paint(5, 'crowns.png'), heights('far.gz', true).then(raise(12, FAR.side))
+  ])).then(() => { appear(); jobs.push(() => { whole = performance.now() }) })
   loaded.catch(e => console.warn('The ground could not be loaded.', e))
 
   // ---- Shadows
@@ -397,11 +449,11 @@ export function createGround(gl, prog) {
   }
   const U = Object.fromEntries(['cast0', 'cast1', 'lay0', 'lay1', 'sunward', 'zenith', 'horizon', 'ready', 'night', 'relief', 'weight', 'bare', 'globe', 'site', 'box0', 'box1', 'size0', 'size1', 'bend0', 'bend1', 'stand0', 'stand1'].map(n => [n, at(n)]))
   return {
-    get settled() { return ready && performance.now() - since > 900 },
+    get settled() { return whole && performance.now() - whole > 900 },
     // under: the clouds that throw a shadow, with the edges of those that are layers.
     // place: the spot on the map below the centre, from placeOf.
     set(under, lamp, {bearing, elevation}, eye, centre, place) {
-      jobs.shift()?.()
+      jobs.shift()?.(); sharpen()
       const sun = direction(bearing * rad, Math.max(9, elevation) * rad)
       const maps = [null, null]
       for (const u of under) { const m = shadowOf(u, sun); maps[m.i] = {...m, u, weight: Math.min(1, (maps[m.i]?.weight ?? 0) + (u.weight ?? 1))} }

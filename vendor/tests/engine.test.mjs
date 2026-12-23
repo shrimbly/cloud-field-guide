@@ -139,7 +139,7 @@ test('Every family names its genus, and scenes only carry forms the recipe can d
   assert.equal(scene({cloud:'cirrus',species:'nebulosus'}).species,'fibratus');
   assert.equal(scene({cloud:'cirrus',species:'uncinus'}).species,'uncinus');
   assert.deepEqual(scene({cloud:'cumulus',varieties:'radiatus'}).varieties,['radiatus']);
-  assert.deepEqual(scene({cloud:'cumulus',species:'congestus',varieties:'radiatus'}).varieties,[]);
+  for(const species of ['mediocris','congestus'])assert.deepEqual(scene({cloud:'cumulus',species,varieties:'radiatus'}).varieties,[]);
 });
 test('Species and varieties change the scaffold, defaults keep the authored form',()=>{
   const base=hash(buildForm('stratocumulus',18).data);

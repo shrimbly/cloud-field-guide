@@ -59,7 +59,7 @@ const PATCHES = [
   ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(cut.z)),abs(cut.z));`],
   ['float k=mask(d);\n    if(k>.0002)', 'float k=mask(d)*veil*veil;\n    if(k>.0002)']
 ]
-export async function createLayer() {
+export async function createLayer(arrived) {
   const canvas = Object.assign(document.createElement('canvas'), {width: 16, height: 16})
   const layer = {canvas, cut: [-1e4, 0, 0, 100], slab: [-1e3, 1e3], torn: 0, height: 0}   // torn: how far the edge has formed
   const gl = canvas.getContext('webgl2', {alpha: true, premultipliedAlpha: false, depth: false, antialias: false,
@@ -82,7 +82,7 @@ export async function createLayer() {
       gl.uniform2f(rim, Math.max(.047, dip), Math.max(9.1, dip * 6371 / 39))
     }
   }
-  layer.engine = await createCloudRenderer(canvas)
+  layer.engine = await createCloudRenderer(canvas, {arrived})
   return layer
 }
 
@@ -127,7 +127,7 @@ void main(){
 
 export function createStage(canvas) {
   const gl = canvas.getContext('webgl2', {alpha: false, depth: false, antialias: false, preserveDrawingBuffer: true})
-  if (!gl) throw Error('Cloud Lab needs WebGL 2. Enable graphics acceleration and reload.')
+  if (!gl) throw Error('Cloud Field Guide needs WebGL 2. Enable graphics acceleration and reload.')
   const prog = gl.createProgram()
   for (const [type, src] of [[gl.VERTEX_SHADER, `#version 300 es
     void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0,1);}`], [gl.FRAGMENT_SHADER, FRAG]]) {

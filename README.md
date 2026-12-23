@@ -21,8 +21,10 @@ Open http://127.0.0.1:8771/ . There is no build step and nothing to install. `np
 * **Light**, in the first line of the dock, opens the lighting rigs and a strip of the whole horizon. Drag the sun or moon along it. The bright part is what you see now.
 * On a **phone** (`screen.mjs`, `sheet.mjs` and the last part of `style.css`) a sheet takes the place of the dock. At rest it is a card with the name of the cloud. Tap it or pull it up for two pages: Clouds and Light. In Clouds, the species and varieties of the chosen genus open right under it. The sky moves up, so the cloud stays in view. Pull the sheet down or tap the sky to close it. The other tools are in the menu at the top. A tap on the information button opens the Atlas photo with a link.
 * The **altitude bar** shows how high the cloud on screen sits between the ground and 14 km. Hover over it for the numbers. Hide scale, in the menu at the top right with the other tools, hides it with every other height and scale mark. Every view has a scale bar. Changing cloud backs away until both stand in one sky at true size, with height lines across the view, then flies to the new one. Only the camera moves: the new cloud fades in where it stands and the old one fades out. Layers run to the horizon at their real height, so a storm can be seen rising through them. Typical bases and scales are set in `altitude.mjs`.
+* **Credits**, at the end of the menu at the top right, names the people and sources behind the app (`creditsPanel` in `controls.mjs`).
 * Drag the sky to look around and scroll or pinch to zoom. Hold Shift and drag to move the sun.
-* Keys: Space pauses, R resets the view, N makes a new variation, S shows or hides the scale, F is full screen, H hides the controls.
+* Move over the land with two fingers on a phone or a trackpad, with the right mouse button, or with W, A, S and D. Q goes up and E goes down. Shift makes the keys faster. Click or tap the cloud to turn back to it.
+* Keys: Space pauses, R resets the view, N makes a new variation, M shows or hides the scale, F is full screen, H hides the controls.
 * The URL keeps the scene: `?cloud=stratocumulus&species=castellanus&variety=undulatus&lighting=gold&seed=18`. An example is `?feature=mamma`.
 
 ## Volutus
@@ -37,7 +39,11 @@ Cumulonimbus capillatus and the supercell flicker now and then: a glow inside th
 
 The land under the clouds is the Wairarapa in New Zealand at its real size: the Tararua and Remutaka ranges, the plain with Masterton and the other towns, Lake Wairarapa, the rivers and the coast. Two maps cover it, one of 41 km around Masterton at 10 m a pixel and one of 147 km at 48 m. North of them the land goes on as its mirror image, and elsewhere the sea does. Heights count from the plain, 120 m above the sea.
 
-The camera at rest is `orbitPose` in `core.mjs`. Dragging down takes the eye up and over the cloud. Dragging up brings it down until it nears the ground, and from there it only turns: it never slides along the ground. Below a layer it turns on the spot. `fit` in `world.mjs` puts a cloud with sides a little below the middle of the sky that the controls leave free, with air above it.
+The camera at rest is `orbitPose` in `core.mjs`. Dragging down takes the eye up and over the cloud. Dragging up brings it down until it nears the ground, and from there it only turns: it never slides along the ground. Below a layer it turns on the spot. Clouds with sides are seen from outside and layers from below, never from above. Every stratocumulus is met from just under its base (`CLOSE`). A phone looks up at a layer from no lower than a wide screen does and from no higher than 2 km, and between a storm and a layer it stays below the layer instead of climbing over it (`overview` in `world.mjs`), so there is no dive. `fit` in `world.mjs` puts a cloud with sides a little below the middle of the sky that the controls leave free, with air above it.
+
+The view can be moved over the land (`move` in `core.mjs`) as far as the maps go and 10 km on (`BEYOND`). It keeps its height unless Q or E change it, clears the hills (`landAt`) and stays under 20 km (`CEILING`). Choosing another cloud leads back: from close by the camera flies straight to the view of the pair, and when the old cloud is out of view or far off (`astray`), its own view fades in first (`leave`), so the two are always compared. A new variety or light keeps the view where it is.
+
+On a phone with the sheet up, `fit` frames the cloud for the part above it, with a wider lens for most layers (`WIDER`), and the camera eases to the full view as the sheet goes down.
 
 A journey keeps to real time. A machine that cannot keep up shows fewer pixels (`sharpness`) and then fewer frames, never slow motion. A cloud that has faded out is not drawn, and the app stays at most two frames ahead of the GPU (`waiting` in `stage.mjs`), so that it answers at once.
 
@@ -45,7 +51,13 @@ The app opens at `HOME` in `core.mjs`, looking north-west, on a cumulus humilis 
 
 Every cloud on show throws its shadow on the land, and lamps come on in the towns at night. The land lies on a ball of 6371 km, so far hills sink below the horizon and the horizon bends from high up, by as much as it really does. The haze thins out with height. Hills hide the clouds behind them (`before` looks for cloud on each side of the land along the line of sight). `ground.mjs` draws it.
 
-The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC BY 4.0: New Zealand Contour-Interpolated 8m DEM (made by Geographx) and New Zealand 10m Satellite Imagery 2024-2025 (European Space Agency, Planet). The credit in the corner of the view has to stay. `crowns.png`, the close detail, comes from the older `scripts/make-ground.py`.
+The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC BY 4.0: New Zealand Contour-Interpolated 8m DEM (made by Geographx) and New Zealand 10m Satellite Imagery 2024-2025 (European Space Agency, Planet). Their credit is in Credits, in the menu, and has to stay there: the licence asks for it. `crowns.png`, the close detail, comes from the older `scripts/make-ground.py`. `scripts/make-first.py` then makes the small `-first` copies, 0.6 MB in all, which show the land about a second after the first cloud. It sharpens as the full maps arrive. Run it whenever the maps change.
+
+## Loading
+
+While the app loads, the cumulus it opens on forms out of a clear sky, in the light of the address and in the place where the app will draw it. The real one then fades in over it. The page around it is written into `index.html`, so it shows before any other file has come. `loading/cloud.js` draws the cloud in a worker, from one small picture for each light: its colour, how solid it is and when each part of it forms. The percentage follows the real download (`loadingAt` in `index.html`). The name gathers out of a haze and leaves in its own time. On a fast connection the screen stays for 3 seconds so that it can be read (`HOLD` in `index.html`). Then it asks for a click, a tap or a key (`loadingReady`), with the live view already behind the name (`unveil` in `core.mjs`). The controls come after that. It is set in Fraunces at its softest (`SOFT` 100, `opsz` 30), cut down to the letters it needs and written into `index.html`; its licence is `loading/Fraunces-LICENSE.txt`. `reveal` in `core.mjs` hands over to the app, and `loadingFailed` says what went wrong.
+
+After a change to how the clouds, the lights or the opening view look, run `node scripts/make-loading.mjs`. The colours of the sky behind it are listed in `index.html`.
 
 ## Files
 

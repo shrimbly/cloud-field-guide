@@ -84,7 +84,8 @@ const unfit={
   spissatus:filaments,                   // dense patches, not filaments
   uncinus:['vertebratus'],               // hooks trail off, ribs do not
   fractus:['undulatus','radiatus','opacus'],      // ragged shreds, not a layer
-  congestus:['radiatus'],                // streets are usually mediocris
+  mediocris:['radiatus'],                // streets are shown with humilis only
+  congestus:['radiatus'],
   // Tufts leave most of the sky open, so they cannot be opacus either.
   'altocumulus floccus':[...sheetOnly,'duplicatus','opacus'],
   'stratocumulus floccus':[...sheetOnly,'duplicatus','opacus'],

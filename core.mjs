@@ -1,14 +1,14 @@
 // Everything behind the interface: the scene and its URL, the camera, the
 // journeys between clouds, the renders and their thumbnails. The controls reach
 // it only through `api`.
-import {clouds, lighting, scene, frame, classification, resolve, varietiesFor, given, homes, marks, clash, genera, exclusive as EXCLUSIVE,
+import {clouds, direction, lighting, scene, frame, orbit, classification, resolve, varietiesFor, given, homes, marks, clash, genera, exclusive as EXCLUSIVE,
   species as SPECIES, varieties as VARIETIES, features as FEATURES} from './vendor/engine/index.mjs'
 import {altitudeOf, lit, scaleOf, skyAt} from './altitude.mjs'
 import {shapeReady} from './vendor/engine/shapes.mjs'
 import {createLayer, createStage} from './stage.mjs'
-import {blend, eyeOf, fit, glide, isLayer, isRoll, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
+import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
-import {loadLand, placeOf} from './ground.mjs'
+import {heightAt, LAND, loadLand, placeOf} from './ground.mjs'
 import {createPointer} from './pointer.mjs'
 import {cover, small} from './screen.mjs'
 import {showPicture, workOnPictures} from './thumbs.mjs'
@@ -69,10 +69,19 @@ function set(next, {keepCamera = false} = {}) {
 function sunOf(id) { const {bearing, elevation} = lighting[id]; return {bearing, elevation} }
 const aspect = () => (sky.clientWidth || innerWidth) / (sky.clientHeight || innerHeight)
 // Storms are met from near the ground, where their height is felt.
+// How much farther back the engine stands on a narrow screen (`frame` in library.mjs).
+const narrow = () => Math.max(1, 1.53 / aspect()) ** .68
 const LOOK_UP = new Set(['cumulonimbus', 'supercell'])
 // Layers overhead are met with the horizon in view, so their height shows.
 const restPitch = () => resolve(state.cloud, state.species, marks(state)).gaze ?? (LOOK_UP.has(state.cloud) ? .18 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
-function resetCamera() { base = frame(state.cloud, aspect(), state.species, state.bearing ?? lighting[state.lighting].bearing, marks(state)); if (isLayer(state) && base.pitch > .28) base.fov = Math.max(62, base.fov)
+function resetCamera() { base = frame(state.cloud, aspect(), state.species, state.bearing ?? lighting[state.lighting].bearing, marks(state))
+  // Stratocumulus is seen from just below like every other layer, so that no change of
+  // cloud has to go down through one. The engine alone would look down on it.
+  if (isLayer(state) && !fromAbove(state) && base.pitch < 0) {
+    const {focus} = resolve(state.cloud, state.species, marks(state))
+    base = orbit(focus, 8 * narrow(), base.yaw, .38, base.fov)
+  }
+  if (isLayer(state) && base.pitch > .28) base.fov = Math.max(62, base.fov)
   // The app opens on a fair-weather cumulus, met from low over the plain and farther
   // off than others, so that Rangitumau stands up on the horizon below it.
   // On a tall screen the lens is wider instead of the eye farther back, or nearer
@@ -82,8 +91,9 @@ function resetCamera() { base = frame(state.cloud, aspect(), state.species, stat
     base = {...base, pitch: OPEN.pitch, position: focus.map((v, i) => v + (base.position[i] - v) * far),
       fov: 2 / rad * Math.atan(Math.tan(OPEN.fov * rad / 2) * Math.max(1, .95 / aspect()))}
   }
-  yaw = base.yaw; pitch = restPitch(); zoom = 1 }
+  yaw = base.yaw; pitch = restPitch(); zoom = 1; pan = [0, 0, 0]; focus = null }
 const rad = Math.PI / 180, OPEN = {far: 1.6, pitch: .19, fov: 33, sky: .8}, overHill = () => state.cloud === 'cumulus' && state.species === 'humilis' && !marks(state).length
+let pan = [0, 0, 0]             // how far the view has been moved over the land, and up, km
 let stage, layers, t = 0, last, meter, ruler, scaleBar, tags, pointer
 
 // ---- The journey between clouds ------------------------------------------------
@@ -122,32 +132,108 @@ function measureArea() {
 // comes down round the cloud, slower and slower, and near the ground it only turns:
 // it never slides along the ground. Under a layer it turns on the spot from the start.
 const FLOOR = .07               // the lowest the eye gets, km
-function orbitPose(at, {far, tilt, turn = 0}, yaw, pitch, zoom) {
+const CLOSE = .75               // how high the eye stands under stratocumulus, of its base
+function orbitPose(at, {far, tilt, turn = 0, wide = 1}, yaw, pitch, zoom) {
   const {focus, hole} = resolve(at.state.cloud, at.state.species, marks(at.state)), target = toWorld(focus, at)
   let distance = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
   const first = restPitch(), under = isLayer(at.state) && first > 0
+  // A layer has no sides to fit in, and farther back would only be lower down. So a phone
+  // looks up from as high as a wide screen does, but never from above 2 km: that keeps
+  // the way down to a low cloud short.
+  if (under && !hole && small.matches) distance = Math.max(distance / narrow(), (target[1] - 2) / Math.sin(first) * zoom)
   // A hole in a layer is a thing to look at. From far off it would be a mere slit.
   const aimed = !under || hole
   if (under && hole) distance = Math.min(distance, 1.5 * zoom * target[1] / Math.sin(first))
   // How steeply the eye can look up at the cloud from a height. At rest it stands
   // well clear of the ground, though never close to the base of a layer. Under
-  // nimbostratus it stays low, or sunlit hills far away show below the dark.
+  // nimbostratus it stays low, or sunlit hills far away show below the dark. Every
+  // stratocumulus is met from just below its base.
   const from = height => Math.asin(clamp((target[1] - height) / distance, -1, 1))
-  const start = Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = under ? 0 : Math.max(0, from(FLOOR) - start), more = pitch - first
+  const close = at.state.cloud === 'stratocumulus' && !hole && !at.state.example
+  const start = close ? from(CLOSE * at.alt.base) : Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = under ? 0 : Math.max(0, from(FLOOR) - start), more = pitch - first
   const orbit = more <= 0 ? Math.max(-1.4, start + more) : room > 0 ? start + room * (1 - Math.exp(-more / room)) : start
-  const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw: yaw + turn, pitch: pitch + tilt + (aimed ? start - first : 0), fov: base.fov}
+  const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw: yaw + turn, pitch: pitch + tilt + (aimed ? start - first : 0), fov: wide === 1 ? base.fov : 2 / rad * Math.atan(Math.tan(base.fov * rad / 2) * wide)}
   return {...pose, target: eye.map((v, i) => 2 * v - eyeOf({...pose, target: eye})[i])}
 }
-// Fitting reads the whole shape, so it is done once for each view.
-let fitted = {}
+// Fitting reads the whole shape, so it is done once for each view. On a phone there are
+// two: for the whole sky, and for what the open sheet leaves of it. The camera is
+// anywhere between them while the sheet moves.
+const fits = new Map()
+let raised = 0                  // how far the sheet is up, 0 to 1
+const freeArea = () => cover.free && cover.free.map(y => y / sky.clientHeight)
+function fitted(at, tight) {
+  const key = [at.state.cloud, at.state.species, at.state.seed, marks(at.state), at.state.example, at.state.lighting, base.position, base.fov, area, tight, aspect() < 1 && aspect()].join('|')
+  if (!fits.has(key)) {
+    if (fits.size > 8) fits.clear()
+    const pose = (far, tilt, turn, wide) => orbitPose(at, {far, tilt, turn, wide}, base.yaw, restPitch(), 1)
+    fits.set(key, fit(at, pose, overHill() && !tight ? [area[0], area[0] + (area[1] - area[0]) * OPEN.sky] : area, aspect(), tight))
+  }
+  return fits.get(key)
+}
+function homePose(at) {
+  const tight = freeArea(), k = tight ? raised : 0, a = k < 1 ? fitted(at) : null, b = k > 0 ? fitted(at, tight) : null
+  const mix = (name, none) => { const [p, q] = [a ?? b, b ?? a].map(f => f[name] ?? none); return p + (q - p) * k }
+  return orbitPose(at, {far: mix('far', 1), tilt: mix('tilt', 0), turn: mix('turn', 0), wide: mix('wide', 1)}, yaw, pitch, zoom)
+}
+// The same view moved over the land. It keeps its height, but clears the hills.
+const CLEAR = .06               // how close over the land the eye may pass, km
+// It rises ahead of a hill and sinks behind it at no more than this slope, rather than
+// following every fold of the ground.
+const SLOPE = .15, AROUND = [[0, 0]]
+for (let r = .12; r < 4; r *= 1.35) for (let i = 0; i < 12; i++) AROUND.push([r * Math.cos(i * Math.PI / 6), r * Math.sin(i * Math.PI / 6)])
+function landAt(x, z) {
+  const [e, n] = placeAt([x, z])
+  return AROUND.reduce((top, [a, b]) => Math.max(top, heightAt(e + a, n + b) - SLOPE * Math.hypot(a, b)), -1)
+}
+// The lowest the eye may be once moved. The hills around the first view do not count, or
+// the first step would be a jump.
+function floorAt([x, y, z], [dx, dz]) {
+  const land = landAt(x + dx, z + dz) + CLEAR
+  return land > y ? y + (land - y) * ramp(Math.hypot(dx, dz), 0, .5) : land
+}
 function restPose(at) {
-  const key = [at.state.cloud, at.state.species, at.state.seed, marks(at.state), base.position, base.fov, area, aspect() < 1 && aspect()].join('|')
-  if (fitted.key !== key) fitted = {key, ...fit(at, (far, tilt, turn) => orbitPose(at, {far, tilt, turn}, base.yaw, restPitch(), 1), overHill() ? [area[0], area[0] + (area[1] - area[0]) * OPEN.sky] : area, aspect())}
-  return orbitPose(at, fitted, yaw, pitch, zoom)
+  const pose = homePose(at)
+  if (!pan.some(v => v)) return pose
+  const eye = eyeOf(pose), lift = Math.max(eye[1] + pan[2], floorAt(eye, pan)) - eye[1]
+  return {...pose, target: [pose.target[0] + pan[0], pose.target[1] + lift, pose.target[2] + pan[1]]}
+}
+// Moves the view, in km to its right, ahead and up, as far as the land goes and a little on.
+const BEYOND = 10               // how far past the edge of the maps, km
+const CEILING = 20              // the highest the view can be taken, km: well above every cloud
+function move(right, ahead, up = 0) {
+  if (trip) return
+  const s = Math.sin(yaw), c = Math.cos(yaw), home = eyeOf(homePose(here)), [x, y, z] = home, to = [pan[0] + right * c + ahead * s, pan[1] - right * s + ahead * c]
+  const [e0, n0] = placeAt([x, z]), [e, n] = placeAt([x + to[0], z + to[1]]), [w, o, u, v] = LAND
+  // A view that starts out past the edge may stay there.
+  const de = clamp(e, Math.min(e0, w - BEYOND), Math.max(e0, o + BEYOND)) - e, dn = clamp(n, Math.min(n0, u - BEYOND), Math.max(n0, v + BEYOND)) - n
+  const a = HOME[2], C = Math.cos(a), S = Math.sin(a)
+  const next = [to[0] + de * C - dn * S, to[1] + de * S + dn * C]
+  // Up and down go from where the eye is, even when a hill has lifted it.
+  const least = floorAt(home, next), rise = up ? clamp(Math.max(y + pan[2], least) + up, least, Math.max(CEILING, y)) - y : pan[2]
+  pan = [...next, rise]
+}
+// The cloud is lost from view, or so far off that the way back would be a long flight.
+function astray(pose, home) {
+  const off = Math.hypot(...eyeOf(pose).map((v, i) => v - eyeOf(home)[i]))
+  if (off < .01) return false
+  if (isLayer(here.state)) return off > 15
+  const [x, y] = project(pose, eyeOf(pose), home.target, aspect(), 1), f = direction(pose.yaw, pose.pitch)
+  const ahead = home.target.reduce((sum, v, i) => sum + (v - eyeOf(pose)[i]) * f[i], 0)
+  return ahead <= 0 || x < 0 || x > aspect() || y < 0 || y > 1 || off > 2.5 * home.distance
+}
+// Lets go of the view on screen: it stays as a picture that fades over the next one.
+const FADE = 500
+function leave() {
+  const past = $('#past')
+  past.width = sky.width; past.height = sky.height
+  past.getContext('2d').drawImage(sky, 0, 0)
+  past.getAnimations().forEach(a => a.cancel())
+  past.animate({opacity: [1, 0]}, {duration: FADE, easing: 'ease-in-out'})
 }
 const SETTLED = 48              // frames until the grain has averaged out
 let shown = '', alike = 0
 let resting                     // the last pose drawn with nothing in motion
+let home                        // that view as it would be if it had not been moved
 // The order of the clouds in the dock and in the menus above it. What lies further
 // along comes in from the right, so going back is going back the way you came.
 const dock = LEVELS.flatMap(([, ids]) => ids), pick = (list, id) => Math.max(0, list.indexOf(id)) / 100
@@ -157,20 +243,35 @@ function depart(now) {
   const from = {...here}, to = {state, x: here.x, z: here.z, alt: altitudeOf(state)}
   const g = genusOf(from.state.cloud), h = genusOf(state.cloud)
   const changed = resized(from.state, state)
+  // The pair is compared from where the old cloud is seen best. From close by, the way
+  // out leads there. From farther off that view fades in first.
+  const strayed = (changed || reframed(from.state, state)) && home && astray(resting, home)
+  if (strayed) { leave(); resting = home }
   const far = !calm.matches && changed && (g !== h || TOWERS.includes(g) || isLayer(from.state) !== isLayer(state))
-  trip = {from, to, far, start: null, pose: resting, bar}
+  trip = {from, to, far, start: null, pose: resting, bar, centre, wait: strayed ? FADE : 0}
+  const seen = home ?? resting
   sharpness = clamp(SHARP * Math.sqrt(36 / beat()), SOFT, SHARP)
+  focus = null; sky.classList.remove('back')
   if (far) {
-    const w = overview(from, to, resting, restPose, aspect(), area, order(state) < order(from.state) ? -1 : 1)
+    const plan = (area, tight) => overview(from, to, seen, homePose, aspect(), area, order(state) < order(from.state) ? -1 : 1, tight)
+    // The sheet can open or close on the way, so there is a view of the pair for both.
+    const tight = freeArea(), up = tight && plan(tight, true), rest = plan(area), w = up && raised > .5 ? up : rest
+    trip.views = up && [rest.pose, up.pose]
     Object.assign(to, {x: w.x, z: w.z})
     Object.assign(trip, {wide: w.pose, tags: w.tags, edge: w.edge, plane: w.plane, front: w.front})
-    const time = (a, b) => clamp(1300 + 420 * Math.abs(Math.log(b / a)), 1600, 2400)
+    // A phone stands farther from clouds with sides, so it has farther to go: a little longer.
+    const time = (a, b) => small.matches ? clamp(1300 + 460 * Math.abs(Math.log(b / a)), 1600, 2700) : clamp(1300 + 420 * Math.abs(Math.log(b / a)), 1600, 2400)
     trip.out = time(trip.pose.distance, w.pose.distance)
     // From one example to the next, the point is the feature, not the size.
     trip.hold = from.state.example && state.example ? 350 : 1300
+    trip.hinge = seen.target
     trip.back = time(w.pose.distance, restPose(to).distance) + 500
-    // On a phone, from one species to the next is a short hop: a glance at the pair.
-    if (small.matches && g === h && !state.example && !from.state.example) Object.assign(trip, {out: 650, hold: 250, back: 900})
+    // On a phone, from one species to the next is a shorter hop, halfway between a glance
+    // and the 5 seconds of a wide screen.
+    if (small.matches && g === h && !state.example && !from.state.example) Object.assign(trip, {out: 1300, hold: 500, back: 1650})
+    // From as far off as a storm needs on a phone, a layer is lost in the haze. With no
+    // pair to look at, there is nothing to wait for.
+    if (small.matches && aspect() < 1 && isLayer(from.state) !== isLayer(state) && w.pose.distance > 60) { trip.hold = 150; trip.out += 250; trip.back += 250 }
     trip.total = trip.out + trip.hold + trip.back
   } else trip.total = calm.matches ? 300 : changed || reframed(from.state, state) ? 900 : 450
 }
@@ -211,25 +312,29 @@ const soft = k => k * k * (3 - 2 * k)
 const edged = k => k >= 1 ? {} : {edge: trip.edge, torn: 1 - ramp(k, .72, 1)}
 
 function drawView(now) {
+  raised = small.matches ? cover.up() : 0
   const due = !trip && !same(here.state, state)
   // Leave as soon as the size of the new cloud is known. The rest of it is built
   // piece by piece on the way.
   if (due && layers.ready) {
     if (!calm.matches && shapeReady(state.cloud, state.seed, state) || layers.live[1].engine.warm(state)) depart(now)
   }
+  walk(now)
   if (!trip) {
     // Dragging the sun changes the state without starting anything.
     if (!due) here.state = state
     // The camera already belongs to the new cloud.
-    const pose = due && resting ? resting : resting = restPose(here)
+    if (!due || !resting) { home = homePose(here); resting = refocused(restPose(here), now) }
+    const pose = resting
     air = mixed(here.alt, here.alt, 0)
-    centre = [here.x, here.z]
+    // The Earth is level below the view, wherever that has gone.
+    centre = [here.x + pose.target[0] - home.target[0], here.z + pose.target[2] - home.target[2]]
     // With nothing changing, as when paused, the picture is done after a while.
-    const now = JSON.stringify([here.state, pose, t, !!drag, sky.width, sky.height])
-    alike = now === shown ? alike + 1 : 0; shown = now
+    const look = JSON.stringify([here.state, pose, t, !!drag, !!focus, sky.width, sky.height])
+    alike = look === shown ? alike + 1 : 0; shown = look
     let c
     if (alike < SETTLED || !stage.settled) {
-      c = render(layers.live[0], here, pose, drag ? 0 : 1, 1)
+      c = render(layers.live[0], here, pose, drag || walking || focus ? 0 : 1, 1)
       show([c, null], 0, pose, here.state)
     }
     bar = here.alt
@@ -250,7 +355,7 @@ function drawView(now) {
   // The pictures change size in the first frame, which waits for all the work the GPU
   // has been given. So nothing is built in that one.
   const first = trip.start === null
-  trip.start ??= now
+  trip.start ??= now + trip.wait
   // late: when the new cloud was ready to be drawn. It enters from then on.
   if (!trip.warm && (!first || calm.matches) && layers.live[1].engine.warm(to.state)) { trip.warm = true; trip.late = now - trip.start; beats.length = 0 }
   // The way out ends where the camera can wait for it.
@@ -275,7 +380,8 @@ function drawView(now) {
   const goal = same(to.state, state) || !resized(to.state, state) && !reframed(to.state, state) ? restPose(to) : (trip.goal ?? restPose(to))
   trip.goal = goal
   let pose, wide = 0
-  const shift = s => { centre = ['x', 'z'].map(d => from[d] + (to[d] - from[d]) * s) }
+  if (trip.views) trip.wide = raised <= 0 ? trip.views[0] : raised >= 1 ? trip.views[1] : blend(...trip.views, raised)
+  const shift = s => { centre = ['x', 'z'].map((d, i) => { const a = trip.wait ? from[d] : trip.centre[i]; return a + (to[d] - a) * s }) }
   if (!trip.far) {
     shift(k)
     const e = ease(clamp(ms / trip.total, 0, 1))
@@ -292,7 +398,7 @@ function drawView(now) {
     // The land keeps still while the camera waits.
     shift(.5 * soft(q) + .5 * soft(v))
     pose = v > 0 ? lb ? glide(trip.wide, goal, soft(v)) : track(trip.wide, goal, goal.target, soft(v))
-      : la ? glide(trip.pose, trip.wide, soft(u)) : track(trip.pose, trip.wide, trip.pose.target, soft(u))
+      : la ? glide(trip.pose, trip.wide, soft(u)) : track(trip.pose, trip.wide, trip.hinge, soft(u))
     wide = trip.hold < 1000 ? 0 : Math.min(ramp(u, .7, .95), ramp(q, .65, 1), 1 - ramp(v, .02, .18))
     const sky0 = {base: 0, top: Math.max(from.alt.top, to.alt.top)}
     air = v > 0 ? mixed(sky0, to.alt, soft(v)) : mixed(from.alt, sky0, soft(u))
@@ -329,7 +435,7 @@ function drawView(now) {
       // By itself at either end, a cloud looks just as it does at rest.
       ...(A1 && B1 ? [[1 - ramp(ms - trip.late, 0, 600), la && trip.front === undefined ? ramp(v, .35, .56) : ramp(v, .75, 1)], fades].map(k => la || !(lb || rb) ? k : k.reverse()) : []))
   }
-  resting = pose
+  resting = home = pose
   bar = mixed(trip.bar, to.alt, ease(clamp((k - .15) / .7, 0, 1)))
   meter(bar.base, bar.top); for (const f of frames) f(bar, pose)
   annotate(pose, trip, wide)
@@ -340,7 +446,7 @@ function drawView(now) {
   }
   if (k >= 1 && trip.warm) {
     here = to
-    resting = goal
+    resting = home = goal
     layers.live.reverse()
     trip = null
   }
@@ -357,7 +463,9 @@ function show(list, dissolve, pose, s = state, under = [here], alone, fades) {
 function annotate(pose, journey, wide) {
   const w = sky.clientWidth, h = sky.clientHeight, eye = eyeOf(pose)
   ruler(pose, eye, journey ? wide : 0, w, h, journey?.plane)
-  scaleBar(pose, h)
+  // Moved away, the scale is that of the cloud's new distance.
+  const f = direction(pose.yaw, pose.pitch), ahead = !journey && home ? home.target.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0) : pose.distance
+  scaleBar(ahead > .2 * pose.distance && !isLayer(here.state) ? {...pose, distance: ahead} : pose, h)
   tags(journey, wide, p => project(pose, eye, p, w, h), nameOf)
 }
 const nameOf = s => { if (s.example) return `${FEATURES[s.example].name} on ${genera[genusOf(s.cloud)].name.toLowerCase()}`; const g = genera[genusOf(s.cloud)].name; return clouds[s.cloud].name === g ? [g, s.species].filter(Boolean).join(' ') : clouds[s.cloud].name }
@@ -366,9 +474,10 @@ const nameOf = s => { if (s.example) return `${FEATURES[s.example].name} on ${ge
 export const shot = (img, opts) => showPicture(img, scene({seed: state.seed, lighting: state.lighting, ...opts}))
 
 // ---- Pointer ----------------------------------------------------------------
-// Dragging the sky orbits, and two fingers also zoom. The sun has its own control,
-// or hold Shift.
-let drag = null, apart = 0
+// Dragging the sky orbits. Two fingers move the view over the land and zoom, and so does
+// a trackpad. With a mouse, the right or middle button moves and the wheel zooms. The sun
+// has its own control, or hold Shift.
+let drag = null, apart = 0, sliding = false
 const held = new Map()
 const zoomBy = k => zoom = Math.max(.3, Math.min(3, zoom * k))
 // The middle of the fingers, and how far apart they are.
@@ -377,23 +486,133 @@ function grip() {
   apart = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0
   drag = a ? b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a : null
 }
+// What is under the finger stays under it, at the distance of the cloud. Dragging down
+// brings the land closer.
+function slide(dx, dy) {
+  const {distance, fov} = resting ?? base, k = 2 * Math.tan(fov * rad / 2) * distance / sky.clientHeight
+  if (distance) move(-dx * k, dy * k)
+}
+
+// ---- Back to the cloud ----------------------------------------------------------
+// Moving over the land leaves the point the view turns about somewhere else. A click or tap on
+// the cloud puts it back there. The eye stays about where it is and turns to the cloud,
+// and comes closer if it was far off. Under a layer the view turns on the spot, so there
+// it only goes back to its height.
+let focus = null
+const placed = s => !isLayer(s) || !!s.example || !!resolve(s.cloud, s.species, marks(s)).hole
+// Whether a click would change anything.
+const drifted = () => !trip && !focus && same(here.state, state) && (placed(here.state) ? Math.hypot(...pan) : Math.abs(pan[2])) > .02
+// Is there cloud within a few pixels of a place in the view?
+const probe = document.createElement('canvas'), lens = probe.getContext('2d', {willReadFrequently: true})
+function onCloud(x, y, r) {
+  const {canvas} = layers.live[0], w = sky.clientWidth, h = sky.clientHeight, k = canvas.width / w, n = probe.width = probe.height = 2 * r + 1
+  // Far off, a cloud is a small thing to hit.
+  if (placed(here.state) && home) {
+    const eye = eyeOf(resting), f = direction(resting.yaw, resting.pitch), [a, b] = project(resting, eye, home.target, w, h)
+    if (home.target.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0) > 0 && Math.hypot(a - x, b - y) < 14 + r) return true
+  }
+  lens.drawImage(canvas, (x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k, 0, 0, n, n)
+  // The layer's alpha is how much of the sky shows through. Outside the picture there is none.
+  const {data} = lens.getImageData(0, 0, n, n)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const px = x - r + i, py = y - r + j
+    if (px > 0 && py > 0 && px < w && py < h && data[4 * (j * n + i) + 3] < 215) return true
+  }
+  return false
+}
+function refocus() {
+  const from = resting, eye = eyeOf(from), at = home.target
+  if (placed(here.state)) {
+    const [dx, dy, dz] = at.map((v, i) => v - eye[i]), bearing = Math.atan2(dx, dz)
+    yaw += Math.atan2(Math.sin(bearing - yaw), Math.cos(bearing - yaw))
+    pan = [0, 0, 0]; zoom = 1; pitch = restPitch()
+    zoom = clamp(Math.hypot(dx, dy, dz) / homePose(here).distance, .5, 1.25)
+    // The pitch that puts the eye at the height it has, but no lower than at rest.
+    if (eye[1] > eyeOf(homePose(here))[1]) {
+      let low = -1.2, high = pitch
+      for (let i = 0; i < 20; i++) { pitch = (low + high) / 2; if (eyeOf(homePose(here))[1] > eye[1]) low = pitch; else high = pitch }
+    }
+  } else { pan = [pan[0], pan[1], 0]; pitch = restPitch() }
+  if (calm.matches) return leave()
+  const goal = restPose(here), way = Math.hypot(...eyeOf(goal).map((v, i) => v - eye[i])) / Math.max(1, goal.distance)
+  focus = {from, start: null, ms: clamp(800 + 350 * way, 800, 1800)}
+}
+// The view on its way back. Whatever is dragged meanwhile changes where it is going.
+function refocused(goal, now) {
+  if (!focus) return goal
+  focus.start ??= now
+  const k = (now - focus.start) / focus.ms
+  if (k >= 1) { focus = null; return goal }
+  return placed(here.state) ? track(focus.from, goal, home.target, soft(k)) : glide(focus.from, goal, soft(k))
+}
+const placeIn = e => { const r = sky.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+let menu = false, felt = 0
+addEventListener('pointerdown', () => menu = !!document.querySelector('.pop'), true)
+sky.addEventListener('pointerup', e => {
+  const finger = e.pointerType === 'touch'
+  if (e.button || e.shiftKey || menu || !press || !drifted()) return
+  if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > (finger ? 8 : 5) || e.timeStamp - press[2] > 400 || !onCloud(...placeIn(e), finger ? 18 : 10)) return
+  // The sheet of a phone stays up for this tap, and any other tap on the sky closes it.
+  e.preventDefault(); sky.classList.remove('back'); refocus()
+})
+sky.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || held.size || e.timeStamp - felt < 90) return
+  felt = e.timeStamp
+  sky.classList.toggle('back', drifted() && onCloud(...placeIn(e), 10))
+})
+
 let press
-sky.onpointerdown = e => { press = held.size ? null : [e.clientX, e.clientY, e.timeStamp]; held.set(e.pointerId, [e.clientX, e.clientY]); grip(); sky.setPointerCapture(e.pointerId) }
+sky.oncontextmenu = e => e.preventDefault()
+sky.onpointerdown = e => { if (!held.size) { sliding = e.button === 1 || e.button === 2; sky.classList.toggle('moving', sliding); if (e.button === 1) e.preventDefault() } press = held.size ? null : [e.clientX, e.clientY, e.timeStamp]; held.set(e.pointerId, [e.clientX, e.clientY]); grip(); sky.setPointerCapture(e.pointerId) }
 sky.onpointermove = e => {
   if (!held.has(e.pointerId)) return
   const [x, y] = drag ?? held.get(e.pointerId), gap = apart
   held.set(e.pointerId, [e.clientX, e.clientY]); grip()
   const dx = drag[0] - x, dy = drag[1] - y
   if (gap > 10 && apart > 10) zoomBy(gap / apart)
-  if (e.shiftKey) api.sun(state.bearing + dx * .25, state.elevation - dy * .15)
+  if (sliding || held.size > 1) slide(dx, dy)
+  else if (e.shiftKey) api.sun(state.bearing + dx * .25, state.elevation - dy * .15)
   // The near side of the cloud follows the pointer.
   else { yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
 }
 // On a phone, a tap on the sky hurries a journey along. With the sheet up it only
 // puts the sheet away.
 sky.addEventListener('pointerup', e => { if (small.matches && trip?.far && !cover.lift && press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 8 && e.timeStamp - press[2] < 400) trip.rushed = true })
-sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip() }
-sky.addEventListener('wheel', e => { zoomBy(Math.exp(e.deltaY * .001)); e.preventDefault() }, {passive: false})
+sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip(); if (!held.size) { sliding = false; sky.classList.remove('moving') } }
+// A mouse wheel turns in whole notches. A trackpad sends two fingers as a wheel without
+// them, and a pinch as a wheel with Ctrl.
+let notched = false, rolled = -1e4
+sky.addEventListener('wheel', e => {
+  e.preventDefault()
+  if (e.timeStamp - rolled > 250) notched = e.deltaMode !== 0 || !e.deltaX && Math.abs(e.wheelDeltaY ?? 120) >= 120 && e.wheelDeltaY % 120 === 0
+  rolled = e.timeStamp
+  if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(e.deltaY * .01))
+  else if (notched) zoomBy(Math.exp(e.deltaY * (e.deltaMode ? 33 : 1) * .001))
+  else slide(-e.deltaX, -e.deltaY)
+}, {passive: false})
+// W, A, S and D move the view over the land, and Q and E up and down, by where the keys are rather than what is
+// printed on them. Faster with Shift.
+const WAYS = {KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyQ: [0, 0, .5], KeyE: [0, 0, -.5]}, keys = new Set()
+let speed = [0, 0, 0], walked, walking = false
+addEventListener('keydown', e => {
+  if (!WAYS[e.code] || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input')) return
+  keys.add(e.code); e.preventDefault()
+})
+addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); fast = e.shiftKey })
+addEventListener('keydown', e => fast = e.shiftKey)
+addEventListener('blur', () => keys.clear())
+let fast = false
+function walk(now) {
+  const dt = Math.min(.05, (now - (walked ?? now)) / 1000), want = [0, 0, 0]
+  walked = now
+  for (const k of keys) WAYS[k].forEach((v, i) => want[i] += v)
+  const long = Math.max(1, Math.hypot(...want)), pace = clamp(.4 * (resting?.distance ?? 5), .5, 12) * (fast ? 3 : 1) / long
+  // It gathers speed and comes to rest rather than starting and stopping dead.
+  const k = 1 - Math.exp(-dt / .14)
+  speed = trip ? [0, 0, 0] : speed.map((v, i) => v + (want[i] * pace - v) * k)
+  walking = Math.hypot(...speed) > .002
+  if (walking) move(...speed.map(v => v * dt)); else speed = [0, 0, 0]
+}
 
 // ---- What the controls may use ---------------------------------------------------
 const watchers = new Set(), frames = new Set()
@@ -421,30 +640,60 @@ export const api = {
   holdSun(on) { drag = on ? [0, 0] : null },
   shuffle: () => set({seed: Math.floor(Math.random() * 1000)}, {keepCamera: true}),
   pause() { paused = !paused; emit() },
-  reset() { resetCamera(); state = {...state, ...sunOf(state.lighting)} },
+  reset() { if (!trip && resting && home && astray(resting, home)) leave(); resetCamera(); state = {...state, ...sunOf(state.lighting)} },
   measure() { measured = !measured; document.body.classList.toggle('plain', !measured); try { localStorage.setItem(SCALE_KEY, measured ? 'on' : 'off') } catch {}; emit() },
   still() {}
 }
 
 // ---- Run --------------------------------------------------------------------
+// The loading screen (in index.html) clears once the first cloud has been drawn. Its words stay until a click.
+// It shows the cloud that the app opens on, where that one stands: FILM is the middle of
+// its picture and how wide that is, in parts of the height of the view when the lens is
+// OPEN.fov. See scripts/make-loading.mjs.
+const FILM = {at: [.0357, .0136], wide: .8586}
+let up = false, seen = false, asked = false, clear
+const cleared = new Promise(r => clear = r)
+// The view shows behind the words first,
+function unveil() {
+  const picture = $('#veil div')
+  if (overHill() && !calm.matches) {
+    // The two are a few pixels apart, depending on the window.
+    const view = sky.getBoundingClientRect(), box = picture.getBoundingClientRect(), k = view.height * Math.tan(OPEN.fov * rad / 2) / Math.tan(resting.fov * rad / 2)
+    const [x, y] = project(resting, eyeOf(resting), [0, 1.35, 0], view.width, view.height)
+    picture.style.transform = `translate(${view.left + x + FILM.at[0] * k - box.left - box.width / 2}px, ${view.top + y - FILM.at[1] * k - box.top - picture.firstElementChild.clientHeight / 2}px) scale(${FILM.wide * k / box.width})`
+    picture.style.transformOrigin = `50% ${picture.firstElementChild.clientHeight / 2}px`
+  }
+  window.loadingCloud?.postMessage('stop')
+  seen = true; $('#loading').classList.add('seen')
+  // The full maps of the land and the second engine keep the page busy. They come once this has faded.
+  setTimeout(() => { window.loadingCloud?.terminate(); clear() }, 1100)
+}
+// and after the click the controls come.
+function reveal() {
+  const screen = $('#loading'), {classList} = document.body
+  up = true; status.hidden = status.classList.contains('quiet'); $('#ui').inert = false
+  classList.add('up', 'arriving'); screen.classList.add('done')
+  setTimeout(() => { screen.remove(); classList.remove('arriving') }, 1000)
+}
 export async function start() {
   meter = createMeter($('#meter')); ruler = createRuler($('#ruler')); scaleBar = createScaleBar($('#scale')); tags = createTags($('#tags')); pointer = createPointer($('#pointer'), id => FEATURES[id].name)
   try {
     stage = createStage(sky)
     layers = {live: [], ready: false}
-    layers.live[0] = await createLayer()
-    loadLand()
+    // The code is about a seventh of the wait. The rest is almost all one file.
+    loadingAt(.14)
+    layers.live[0] = await createLayer(part => loadingAt(.14 + .84 * part))
+    loadLand(cleared)
     function resize() {
       const w = sky.clientWidth, h = sky.clientHeight
       const s = Math.min(devicePixelRatio, Math.sqrt(1e6 / (w * h)))
       sky.width = Math.round(w * s); sky.height = Math.round(h * s)
-      const p = pitch, y = yaw, z = zoom
+      const p = pitch, y = yaw, z = zoom, moved = pan
       measureArea()
-      resetCamera(); pitch = p; yaw = y; zoom = z; shown = ''
+      resetCamera(); pitch = p; yaw = y; zoom = z; pan = moved; shown = ''
     }
     new ResizeObserver(resize).observe(sky)
     resize(); resetCamera(); emit()
-    status.hidden = true; document.body.classList.add('up')
     api.still = () => {
       if (trip || !same(here.state, state)) return
       const [{canvas, engine}] = layers.live
@@ -461,18 +710,32 @@ export async function start() {
       })
     }
     function tick(now) {
+      // The first frame takes the longest. The loading screen stays until the GPU has finished it.
+      // On a fast connection it stays a little longer, to be read.
+      if (last && !seen) {
+        if (stage.waiting() && now - last < 3000) return requestAnimationFrame(tick)
+        loadingAt(1)
+        if (loadingHeld(SHOW)) { last = now; return requestAnimationFrame(tick) }
+        unveil()
+      }
+      if (seen && !asked && !loadingHeld()) { asked = true; loadingReady(reveal) }
       // Never more than two frames ahead of the GPU.
       if (stage.waiting() > 1 && now - last < 500) return requestAnimationFrame(tick)
       if (last && (!trip || trip.warm) && beats.push(now - last) > 7) beats.shift()
-      if (!paused) t += Math.min(.1, (now - (last ?? now)) / 1000)
+      if (!paused && seen) t += Math.min(.1, (now - (last ?? now)) / 1000)
       last = now
       drawView(now)
-      if (!drag && !trip && same(here.state, state)) workOnPictures()
+      if (up && !drag && !trip && layers.ready && same(here.state, state)) workOnPictures()
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
     // The journeys need a second renderer. The first cloud need not wait.
+    // Compiling it would make the loading screen stutter, so that is done while it waits for the click.
+    await cleared
     layers.live[1] = await createLayer()
     layers.ready = true
-  } catch (e) { status.hidden = false; status.textContent = e.message }
+  } catch (e) {
+    if (!seen) return loadingFailed(e.message)
+    status.hidden = false; status.classList.remove('quiet'); status.textContent = e.message
+  }
 }
