@@ -100,14 +100,14 @@ function lightPage(onEnd) {
 }
 const PAGES = {clouds: ['Clouds', cloudPage], light: ['Light', lightPage]}
 
-// What the card says: the cloud, and which of its types it is.
+// What the card says: the cloud, and its species with any varieties.
 function words() {
   const s = api.state, k = kinds(), species = k.species.filter(isSpecies), i = species.findIndex(x => x.on)
   if (s.example) return [FEATURES[s.example].name, `On ${genera[genusOf(s.cloud)].name.toLowerCase()}`]
   const {name} = genera[k.genus], [level] = LEVELS.find(([, ids]) => ids.includes(k.genus))
   if (i < 0) return [name, k.species.find(x => x.on)?.name || varietyNames() || `${level} cloud, ${REACH[level]}`]
   const type = species[i].name
-  return [name, s.varieties.length ? cap([type, varietyNames()].join(', ').toLowerCase()) : `${cap(type)}, ${i + 1} of ${species.length} species`]
+  return [name, s.varieties.length ? cap([type, varietyNames()].join(', ').toLowerCase()) : cap(type)]
 }
 
 export function mountSheet(root) {
