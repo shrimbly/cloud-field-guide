@@ -78,11 +78,13 @@ export function outline({cloud, seed, species, varieties = [], features}) {
 // A feature can bring a view of its own, close up on the part it is about. A
 // pileus sits on the very top of its cloud, so that one is shown whole.
 const closeUp = s => marks(s).some(v => { if (v === 'pileus') return false; const f = clouds[s.cloud].variants?.forms?.[`${s.species ?? ''}+${v}`]; return f && ['focus', 'distance', 'gaze'].some(k => k in f) })
+const SIDE = .04   // room at each side of a tall screen, of its width
 // The controls cover the lower part of the sky, so a cloud is centred in what they
 // leave free. `area` is the free part, from 0 at the top of the picture to 1.
 // `pose(far, tilt)` is the view from `far` times the usual distance, turned up by
 // `tilt`. Turning moves the cloud and its horizon together and the eye not at all.
-export function fit(at, pose, [top, bottom]) {
+// On a tall screen it has to fit from side to side as well: `aspect` is width to height.
+export function fit(at, pose, [top, bottom], aspect = 1) {
   const s = at.state, still = {far: 1, tilt: 0}
   // A roll crosses the whole view, higher at its near end.
   if (isRoll(s)) return {far: 1, tilt: .045}
@@ -104,13 +106,23 @@ export function fit(at, pose, [top, bottom]) {
   if (marks(s).includes('pileus')) top += .07
   const [a, b] = reach(first)
   if (closeUp(s) && (a < 0 || b > 1)) return still
-  let far = 1, tilt = 0
+  let far = 1, tilt = 0, turn = 0
+  // From side to side, only where it is thick enough to stand out: not the thin rim of
+  // an anvil. The skin holds the bottom and the top of each column in turn.
+  const tall = (Math.max(...skin.map(q => q[1])) - Math.min(...skin.map(q => q[1]))) * .06, solid = skin.filter((q, i) => Math.abs(q[1] - skin[i ^ 1][1]) > tall)
+  const wide = p => { const eye = eyeOf(p); let a = 9, b = -9; for (const q of solid) { const x = project(p, eye, q, aspect, 1)[0] / aspect; if (x < a) a = x; if (x > b) b = x } return [a, b] }
+  const [l, r] = aspect < 1 ? wide(first) : [.5, .5], spills = l < SIDE || r > 1 - SIDE
   for (let i = 0; i < 8; i++) {
-    const [a, b] = reach(pose(far, tilt))
-    far = Math.max(1, far * (b - a) / (bottom - top))
+    if (spills) {
+      const [l, r] = wide(pose(far, tilt, turn)), x = v => Math.atan((2 * v - 1) * half * aspect)
+      far = Math.max(1, far * (r - l) / (1 - 2 * SIDE))
+      turn += (x(l) + x(r)) / 2
+    }
+    const [a, b] = reach(pose(far, tilt, turn))
+    if (!spills || b - a > bottom - top) far = Math.max(1, far * (b - a) / (bottom - top))
     tilt += (angle(a) + angle(b) - angle(top) - angle(bottom)) / 2
   }
-  return {far, tilt}
+  return {far, tilt, turn}
 }
 // A volutus is over a hundred km long and runs across the view.
 export const isRoll = s => s.species === 'volutus'

@@ -8,9 +8,9 @@ import {shapeReady} from './vendor/engine/shapes.mjs'
 import {createLayer, createStage} from './stage.mjs'
 import {blend, eyeOf, fit, glide, isLayer, isRoll, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
-import {placeOf} from './ground.mjs'
+import {loadLand, placeOf} from './ground.mjs'
 import {createPointer} from './pointer.mjs'
-import {cover} from './screen.mjs'
+import {cover, small} from './screen.mjs'
 import {showPicture, workOnPictures} from './thumbs.mjs'
 export {clouds, lighting, genera, SPECIES, VARIETIES, FEATURES, varietiesFor, altitudeOf}
 
@@ -63,7 +63,7 @@ function set(next, {keepCamera = false} = {}) {
   const p = {...state.example ? {feature: state.example} : {cloud: state.cloud}, lighting: state.lighting, seed: state.seed}
   if (!state.example && state.species && state.species !== clouds[state.cloud].taxon.species) p.species = state.species
   if (state.varieties.length) p.variety = state.varieties.join(',')
-  try { history.replaceState(null, '', '?' + new URLSearchParams(p)) } catch {}
+  try { history.replaceState(history.state, '', '?' + new URLSearchParams(p)) } catch {}
   emit()
 }
 function sunOf(id) { const {bearing, elevation} = lighting[id]; return {bearing, elevation} }
@@ -122,7 +122,7 @@ function measureArea() {
 // comes down round the cloud, slower and slower, and near the ground it only turns:
 // it never slides along the ground. Under a layer it turns on the spot from the start.
 const FLOOR = .07               // the lowest the eye gets, km
-function orbitPose(at, {far, tilt}, yaw, pitch, zoom) {
+function orbitPose(at, {far, tilt, turn = 0}, yaw, pitch, zoom) {
   const {focus, hole} = resolve(at.state.cloud, at.state.species, marks(at.state)), target = toWorld(focus, at)
   let distance = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
   const first = restPitch(), under = isLayer(at.state) && first > 0
@@ -135,14 +135,14 @@ function orbitPose(at, {far, tilt}, yaw, pitch, zoom) {
   const from = height => Math.asin(clamp((target[1] - height) / distance, -1, 1))
   const start = Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = under ? 0 : Math.max(0, from(FLOOR) - start), more = pitch - first
   const orbit = more <= 0 ? Math.max(-1.4, start + more) : room > 0 ? start + room * (1 - Math.exp(-more / room)) : start
-  const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw, pitch: pitch + tilt + (aimed ? start - first : 0), fov: base.fov}
+  const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw: yaw + turn, pitch: pitch + tilt + (aimed ? start - first : 0), fov: base.fov}
   return {...pose, target: eye.map((v, i) => 2 * v - eyeOf({...pose, target: eye})[i])}
 }
 // Fitting reads the whole shape, so it is done once for each view.
 let fitted = {}
 function restPose(at) {
-  const key = [at.state.cloud, at.state.species, at.state.seed, marks(at.state), base.position, base.fov, area].join('|')
-  if (fitted.key !== key) fitted = {key, ...fit(at, (far, tilt) => orbitPose(at, {far, tilt}, base.yaw, restPitch(), 1), overHill() ? [area[0], area[0] + (area[1] - area[0]) * OPEN.sky] : area)}
+  const key = [at.state.cloud, at.state.species, at.state.seed, marks(at.state), base.position, base.fov, area, aspect() < 1 && aspect()].join('|')
+  if (fitted.key !== key) fitted = {key, ...fit(at, (far, tilt, turn) => orbitPose(at, {far, tilt, turn}, base.yaw, restPitch(), 1), overHill() ? [area[0], area[0] + (area[1] - area[0]) * OPEN.sky] : area, aspect())}
   return orbitPose(at, fitted, yaw, pitch, zoom)
 }
 const SETTLED = 48              // frames until the grain has averaged out
@@ -169,6 +169,8 @@ function depart(now) {
     // From one example to the next, the point is the feature, not the size.
     trip.hold = from.state.example && state.example ? 350 : 1300
     trip.back = time(w.pose.distance, restPose(to).distance) + 500
+    // On a phone, from one species to the next is a short hop: a glance at the pair.
+    if (small.matches && g === h && !state.example && !from.state.example) Object.assign(trip, {out: 650, hold: 250, back: 900})
     trip.total = trip.out + trip.hold + trip.back
   } else trip.total = calm.matches ? 300 : changed || reframed(from.state, state) ? 900 : 450
 }
@@ -375,7 +377,8 @@ function grip() {
   apart = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0
   drag = a ? b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a : null
 }
-sky.onpointerdown = e => { held.set(e.pointerId, [e.clientX, e.clientY]); grip(); sky.setPointerCapture(e.pointerId) }
+let press
+sky.onpointerdown = e => { press = held.size ? null : [e.clientX, e.clientY, e.timeStamp]; held.set(e.pointerId, [e.clientX, e.clientY]); grip(); sky.setPointerCapture(e.pointerId) }
 sky.onpointermove = e => {
   if (!held.has(e.pointerId)) return
   const [x, y] = drag ?? held.get(e.pointerId), gap = apart
@@ -386,6 +389,9 @@ sky.onpointermove = e => {
   // The near side of the cloud follows the pointer.
   else { yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
 }
+// On a phone, a tap on the sky hurries a journey along. With the sheet up it only
+// puts the sheet away.
+sky.addEventListener('pointerup', e => { if (small.matches && trip?.far && !cover.lift && press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 8 && e.timeStamp - press[2] < 400) trip.rushed = true })
 sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip() }
 sky.addEventListener('wheel', e => { zoomBy(Math.exp(e.deltaY * .001)); e.preventDefault() }, {passive: false})
 
@@ -427,6 +433,7 @@ export async function start() {
     stage = createStage(sky)
     layers = {live: [], ready: false}
     layers.live[0] = await createLayer()
+    loadLand()
     function resize() {
       const w = sky.clientWidth, h = sky.clientHeight
       const s = Math.min(devicePixelRatio, Math.sqrt(1e6 / (w * h)))
@@ -437,7 +444,7 @@ export async function start() {
     }
     new ResizeObserver(resize).observe(sky)
     resize(); resetCamera(); emit()
-    status.hidden = true
+    status.hidden = true; document.body.classList.add('up')
     api.still = () => {
       if (trip || !same(here.state, state)) return
       const [{canvas, engine}] = layers.live

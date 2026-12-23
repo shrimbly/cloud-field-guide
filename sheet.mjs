@@ -19,16 +19,21 @@ function cloudPage(onEnd, body) {
   for (const [level] of LEVELS) {
     const grid = el(`<div class="sh-grid" role="radiogroup" aria-label="${level} clouds"></div>`)
     for (const c of all.filter(c => c.level === level)) { const b = tile(c, onEnd, () => kinds().genus === c.id); tiles.set(c.id, b); grid.append(b) }
-    if (level === 'Low') grid.lastChild.classList.add('wide')
+    if (level === 'Low') { grid.classList.add('four'); grid.lastChild.classList.add('wide') }
     root.append(el(`<h2><strong>${level}</strong><span>${REACH[level]}</span></h2>`), grid)
   }
-  let tray, genus, shown, ends = []
+  let tray, genus, shown, ends = [], opened = false
   const clear = () => { ends.forEach(f => f()); ends = [] }
   onEnd(clear)
   const update = () => {
     const k = kinds(), b = tiles.get(k.genus), key = k.varieties.map(v => v.id).join()
-    if (genus !== k.genus) {
-      const first = !tray, was = b.getBoundingClientRect().top
+    // The page opens with every cloud in view and no tray. Another cloud, or a tap on
+    // the one on show, opens it.
+    if (genus !== k.genus && genus) opened = true
+    for (const [id, t] of tiles) if (id === k.genus) t.setAttribute('aria-expanded', opened); else t.removeAttribute('aria-expanded')
+    if (!opened) { genus = k.genus; tray?.remove(); tray = null; clear(); return }
+    if (genus !== k.genus || !tray) {
+      const was = b.getBoundingClientRect().top
       tray?.remove(); clear(); shown = null
       tray = el('<div class="sh-tray"><div><div class="sh-kinds"></div></div></div>')
       // After the last picture in the same row.
@@ -37,18 +42,18 @@ function cloudPage(onEnd, body) {
       last.after(tray); tray.style.setProperty('--x', `${b.offsetLeft + b.offsetWidth / 2 - b.parentNode.offsetLeft}px`)
       genus = k.genus
       // What the finger is on stays under it, though a tray above has gone.
-      if (!first) { body.scrollTop += b.getBoundingClientRect().top - was; tray.classList.add('new') }
-      queueMicrotask(() => bring(b, first))
+      body.scrollTop += b.getBoundingClientRect().top - was; tray.classList.add('new')
+      queueMicrotask(() => bring(b))
     }
     if (shown !== key) { shown = key; clear(); tray.firstChild.firstChild.replaceChildren(...lists(k, f => ends.push(f))) }
   }
   // The genus and its tray come into view together, or as much of the tray as fits.
-  const bring = (b, now) => {
-    if (!tray.isConnected) return
+  const bring = b => {
+    if (!tray?.isConnected) return
     const r = body.getBoundingClientRect(), top = b.getBoundingClientRect().top - r.top - 8
     const over = tray.getBoundingClientRect().top - r.top + tray.firstChild.scrollHeight + 14 - body.clientHeight
     const by = Math.min(top, Math.max(over, Math.min(0, top)))
-    if (now || calm.matches) { body.scrollTop += by; return }
+    if (calm.matches) { body.scrollTop += by; return }
     // Along with the tray as it unfolds, which makes the room to scroll. A finger stops it.
     const from = body.scrollTop, start = performance.now(), mine = tray
     let held = false
@@ -61,6 +66,7 @@ function cloudPage(onEnd, body) {
     }
     requestAnimationFrame(step)
   }
+  for (const [id, b] of tiles) { const go = b.onclick; b.onclick = () => { if (kinds().genus === id) { opened = !opened; update() } else go() } }
   root.ready = () => { update(); onEnd(api.watch(update)) }
   return root
 }
@@ -154,7 +160,21 @@ export function mountSheet(root) {
     // On a phone, words on the sky keep in the part that is left.
     cover.edges = lift ? [more.getBoundingClientRect().bottom + 8 - view + lift, app.clientHeight - tall - 12 - view + lift] : null
   }
+  // Going back closes the sheet, so an open sheet is a step in the history. Whatever was
+  // chosen meanwhile stays in the address.
+  let link = location.search, leaving = false
+  const stepIn = () => history.pushState({sheet: 1}, '', link || location.pathname)
+  const stepOut = () => { if (history.state?.sheet && !leaving) { leaving = true; history.back() } }
+  addEventListener('popstate', () => {
+    history.replaceState(history.state, '', link || location.pathname)
+    if (leaving) { leaving = false; if (open) stepIn() }
+    else if (open && !history.state?.sheet) { closePop(); rest() }
+    else if (!open) stepOut()
+  })
+  stepOut()   // reloaded with the sheet up
   const settle = on => {
+    if (on && !open && !leaving) stepIn()
+    if (!on && open) stepOut()
     open = on; at(on ? 1 : 0)
     document.body.classList.toggle('sheeted', on); name.setAttribute('aria-expanded', on)
     full.inert = !on; card.inert = on; tell()
@@ -216,6 +236,7 @@ export function mountSheet(root) {
 
   let lamp
   const update = () => {
+    link = location.search
     const [title, line] = words()
     say(name.firstChild, title); say(name.lastChild, line)
     const glow = lightName(api.state.lighting)

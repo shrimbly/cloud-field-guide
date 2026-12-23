@@ -263,10 +263,15 @@ export function build(gl, type, src) {
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error('Ground shader ' + gl.getShaderInfoLog(sh))
   return sh
 }
-const file = name => fetch(new URL('ground/' + name, import.meta.url)).then(r => { if (!r.ok) throw Error(name); return r })
-// Phones and tablets get the maps at half size, to spare their memory.
+// The land is large, so it waits until the first cloud has all it needs.
+let begin
+const turn = new Promise(r => begin = r)
+export const loadLand = () => begin()
+const file = name => turn.then(() => fetch(new URL('ground/' + name, import.meta.url))).then(r => { if (!r.ok) throw Error(name); return r })
+// Phones and tablets get the maps at half size, to spare their memory and the wait.
+// scripts/make-small.py makes those.
 const small = matchMedia('(pointer: coarse)').matches
-const image = async (name, side) => createImageBitmap(await (await file(name)).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...small && side ? {resizeWidth: side / 2, resizeHeight: side / 2} : {}})
+const image = async (name, sized) => createImageBitmap(await (await file(small && sized ? name.replace('.', '-small.') : name)).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
 // Heights are stored in 1/20 m above -10 m, each row less the one before it, low bytes first.
 async function heights(name) {
   const b = new Uint8Array(await new Response((await file(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
@@ -335,10 +340,10 @@ export function createGround(gl, prog) {
       gl.activeTexture(gl.TEXTURE0 + unit)
     })
   }
-  const paint = (unit, name, side) => image(name + '.jpg', side).then(b => put(unit, () => gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, b)))
-  const mark = (unit, name, side) => image(name + '-cover.png', side).then(b => put(unit, () => gl.texImage2D(T, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, b)))
+  const paint = (unit, name) => image(name + '.jpg', true).then(b => put(unit, () => gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, b)))
+  const mark = (unit, name) => image(name + '-cover.png', true).then(b => put(unit, () => gl.texImage2D(T, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, b)))
   const loaded = Promise.all([
-    paint(2, 'near', 4096), mark(3, 'near', 4096), paint(10, 'far', 3072), mark(11, 'far', 3072),
+    paint(2, 'near'), mark(3, 'near'), paint(10, 'far'), mark(11, 'far'),
     image('crowns.png').then(b => put(5, () => gl.texImage2D(T, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b))),
     heights('near.gz').then(raise(4, NEAR.side)), heights('far.gz').then(raise(12, FAR.side))
   ]).then(() => jobs.push(() => { ready = 1; since = performance.now() }))
