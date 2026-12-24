@@ -188,11 +188,11 @@ export function mountSheet(root) {
   }
   // Going back closes the sheet, so an open sheet is a step in the history. Whatever was
   // chosen meanwhile stays in the address.
-  let link = location.search, leaving = false
-  const stepIn = () => history.pushState({sheet: 1}, '', link || location.pathname)
+  let link = location.search, picked = history.state?.picked, leaving = false
+  const stepIn = () => history.pushState({sheet: 1, picked}, '', link || location.pathname)
   const stepOut = () => { if (history.state?.sheet && !leaving) { leaving = true; history.back() } }
   addEventListener('popstate', () => {
-    history.replaceState(history.state, '', link || location.pathname)
+    history.replaceState({...history.state, picked}, '', link || location.pathname)
     if (leaving) { leaving = false; if (open) stepIn() }
     else if (open && !history.state?.sheet) { closePop(); rest() }
     else if (!open) stepOut()
@@ -263,7 +263,7 @@ export function mountSheet(root) {
 
   let lamp
   const update = () => {
-    link = location.search; resume.hidden = !api.paused
+    link = location.search; picked = history.state?.picked; resume.hidden = !api.paused
     const [title, line] = words()
     say(name.firstChild, title)
     if (name.lastChild.textContent !== line) { say(name.lastChild, line); if (card.offsetHeight !== low) measure() }

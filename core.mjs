@@ -63,7 +63,7 @@ function set(next, {keepCamera = false} = {}) {
   const p = {...state.example ? {feature: state.example} : {cloud: state.cloud}, lighting: state.lighting, seed: state.seed}
   if (!state.example && state.species && state.species !== clouds[state.cloud].taxon.species) p.species = state.species
   if (state.varieties.length) p.variety = state.varieties.join(',')
-  try { history.replaceState(history.state, '', '?' + new URLSearchParams(p)) } catch {}
+  try { history.replaceState({...history.state, picked: 1}, '', '?' + new URLSearchParams(p)) } catch {}
   emit()
 }
 function sunOf(id) { const {bearing, elevation} = lighting[id]; return {bearing, elevation} }
@@ -129,9 +129,10 @@ function measureArea() {
   area = [(Math.max(0, -top) + 24) / height, ((row?.height ? row.top : innerHeight) - 16 - top) / height]
 }
 // The orbit camera of a cloud at rest, in world kilometres. Looking up, the eye
-// comes down round the cloud, slower and slower, and near the ground it only turns:
-// it never slides along the ground. Under a layer it turns on the spot from the start.
+// comes down round the cloud, under a layer too. Only close to the ground does it slow
+// down and then just turn: it never slides along the ground.
 const FLOOR = .07               // the lowest the eye gets, km
+const EASE = .15                // over how much of the way down it slows, radians
 const CLOSE = .75               // how high the eye stands under stratocumulus, of its base
 function orbitPose(at, {far, tilt, turn = 0, wide = 1}, yaw, pitch, zoom) {
   const {focus, hole} = resolve(at.state.cloud, at.state.species, marks(at.state)), target = toWorld(focus, at)
@@ -150,8 +151,8 @@ function orbitPose(at, {far, tilt, turn = 0, wide = 1}, yaw, pitch, zoom) {
   // stratocumulus is met from just below its base.
   const from = height => Math.asin(clamp((target[1] - height) / distance, -1, 1))
   const close = at.state.cloud === 'stratocumulus' && !hole && !at.state.example
-  const start = close ? from(CLOSE * at.alt.base) : Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = under ? 0 : Math.max(0, from(FLOOR) - start), more = pitch - first
-  const orbit = more <= 0 ? Math.max(-1.4, start + more) : room > 0 ? start + room * (1 - Math.exp(-more / room)) : start
+  const start = close ? from(CLOSE * at.alt.base) : Math.min(first, from(at.state.cloud === 'nimbostratus' ? FLOOR : under ? clamp(.3 * at.alt.base, FLOOR, .3) : clamp(.02 * distance, .3, 2.5))), room = Math.max(0, from(FLOOR) - start), more = pitch - first, slow = Math.min(EASE, room)
+  const orbit = more <= 0 ? Math.max(-1.4, start + more) : start + (more <= room - slow ? more : slow ? room - slow * Math.exp(-(more - room + slow) / slow) : 0)
   const eye = eyeOf({target, distance, yaw, pitch: orbit}), pose = {distance, yaw: yaw + turn, pitch: pitch + tilt + (aimed ? start - first : 0), fov: wide === 1 ? base.fov : 2 / rad * Math.atan(Math.tan(base.fov * rad / 2) * wide)}
   return {...pose, target: eye.map((v, i) => 2 * v - eyeOf({...pose, target: eye})[i])}
 }
@@ -173,7 +174,12 @@ function fitted(at, tight) {
 function homePose(at) {
   const tight = freeArea(), k = tight ? raised : 0, a = k < 1 ? fitted(at) : null, b = k > 0 ? fitted(at, tight) : null
   const mix = (name, none) => { const [p, q] = [a ?? b, b ?? a].map(f => f[name] ?? none); return p + (q - p) * k }
-  return orbitPose(at, {far: mix('far', 1), tilt: mix('tilt', 0), turn: mix('turn', 0), wide: mix('wide', 1)}, yaw, pitch, zoom)
+  const view = {far: mix('far', 1), tilt: mix('tilt', 0), turn: mix('turn', 0), wide: mix('wide', 1)}, pose = orbitPose(at, view, yaw, pitch, zoom)
+  if (pitch <= restPitch()) return pose
+  // On the way down the hills count as ground too.
+  const [x, y, z] = eyeOf(pose), down = eyeOf(orbitPose(at, view, yaw, restPitch(), zoom))[1] - y
+  const lift = Math.max(0, landAt(x, z) + CLEAR - y) * ramp(down, 0, .3)
+  return lift ? {...pose, target: [pose.target[0], pose.target[1] + lift, pose.target[2]]} : pose
 }
 // The same view moved over the land. It keeps its height, but clears the hills.
 const CLEAR = .06               // how close over the land the eye may pass, km

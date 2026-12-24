@@ -25,7 +25,7 @@ Open http://127.0.0.1:8771/ . There is no build step and nothing to install. `np
 * Drag the sky to look around and scroll or pinch to zoom. Hold Shift and drag to move the sun.
 * Move over the land with two fingers on a phone or a trackpad, with the right mouse button, or with W, A, S and D. Q goes up and E goes down. Shift makes the keys faster. Click or tap the cloud to turn back to it.
 * Keys: Space pauses, R resets the view, N makes a new variation, M shows or hides the scale, F is full screen, H hides the controls.
-* The URL keeps the scene: `?cloud=stratocumulus&species=castellanus&variety=undulatus&lighting=gold&seed=18`. An example is `?feature=mamma`.
+* The URL has the scene, so it can be copied as a link: `?cloud=stratocumulus&species=castellanus&variety=undulatus&lighting=gold&seed=18`. An example is `?feature=mamma`. A reload after picking something starts again on cumulus humilis (`picked` in `index.html`).
 
 ## Volutus
 
@@ -39,7 +39,7 @@ Cumulonimbus capillatus and the supercell flicker now and then: a glow inside th
 
 The land under the clouds is the Wairarapa in New Zealand at its real size: the Tararua and Remutaka ranges, the plain with Masterton and the other towns, Lake Wairarapa, the rivers and the coast. Two maps cover it, one of 41 km around Masterton at 10 m a pixel and one of 147 km at 48 m. North of them the land goes on as its mirror image, and elsewhere the sea does. Heights count from the plain, 120 m above the sea.
 
-The camera at rest is `orbitPose` in `core.mjs`. Dragging down takes the eye up and over the cloud. Dragging up brings it down until it nears the ground, and from there it only turns: it never slides along the ground. Below a layer it turns on the spot. Clouds with sides are seen from outside and layers from below, never from above. Every stratocumulus is met from just under its base (`CLOSE`). A phone looks up at a layer from no lower than a wide screen does and from no higher than 2 km, and between a storm and a layer it stays below the layer instead of climbing over it (`overview` in `world.mjs`), so there is no dive. `fit` in `world.mjs` puts a cloud with sides a little below the middle of the sky that the controls leave free, with air above it.
+The camera at rest is `orbitPose` in `core.mjs`. Dragging down takes the eye up and over the cloud. Dragging up brings it down round the cloud, below a layer too, until it nears the ground or a hill. From there it only turns: it never slides along the ground. Clouds with sides are seen from outside and layers from below, never from above. Every stratocumulus is met from just under its base (`CLOSE`). A phone looks up at a layer from no lower than a wide screen does and from no higher than 2 km, and between a storm and a layer it stays below the layer instead of climbing over it (`overview` in `world.mjs`), so there is no dive. `fit` in `world.mjs` puts a cloud with sides a little below the middle of the sky that the controls leave free, with air above it.
 
 The view can be moved over the land (`move` in `core.mjs`) as far as the maps go and 10 km on (`BEYOND`). It keeps its height unless Q or E change it, clears the hills (`landAt`) and stays under 20 km (`CEILING`). Choosing another cloud leads back: from close by the camera flies straight to the view of the pair, and when the old cloud is out of view or far off (`astray`), its own view fades in first (`leave`), so the two are always compared. A new variety or light keeps the view where it is.
 

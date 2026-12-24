@@ -60,6 +60,9 @@
   @media (prefers-reduced-motion: reduce) { #loading :is(h1 span, button, button span) { animation: none } }
 </style>
 <script>
+  // Each load starts on the first cloud. What was picked here is in the address, so that it
+  // can be copied, but `picked` marks it and it goes. A link that was opened has no mark.
+  try { if (history.state?.picked) history.replaceState(history.state.sheet ? {sheet: 1} : null, '', location.pathname) } catch {}
   // The sky of the light in the address: its colours from the top down, then the words'.
   const skies = {
     silver: ['#c0c3c6', '#bec1c5', '#9da2a7', '#23262b'], dawn: ['#9395b0', '#b7a5b2', '#ceb1aa', '#33262f'],
@@ -121,14 +124,14 @@
   loadingAt(0)
   // Without it, or on a browser that cannot do this, there is the sky and the words.
   try {
-    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=68')
+    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=69')
     const {width, height} = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 1100 / width)
     canvas.width = Math.round(width * k); canvas.height = Math.round(height * k)
     const off = canvas.transferControlToOffscreen()
     film.then(film => worker.postMessage({canvas: off, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}, [off])).catch(() => {})
   } catch {}
 </script>
-<link rel="stylesheet" href="style.css?v=68">
+<link rel="stylesheet" href="style.css?v=69">
 
 <main id="app">
   <div id="stage">
@@ -146,6 +149,6 @@
   <div id="ui" inert></div>
   <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
 </main>
-<script type="module" src="viewer.mjs?v=68" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
+<script type="module" src="viewer.mjs?v=69" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
 <script defer src="/_vercel/insights/script.js"></script>
