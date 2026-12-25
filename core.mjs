@@ -10,6 +10,7 @@ import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, overview, project,
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
 import {heightAt, LAND, loadLand, placeOf} from './ground.mjs'
 import {createPointer} from './pointer.mjs'
+import {planeNow, planesAt} from './planes.mjs'
 import {cover, small} from './screen.mjs'
 import {showPicture, workOnPictures} from './thumbs.mjs'
 export {clouds, lighting, genera, SPECIES, VARIETIES, FEATURES, varietiesFor, altitudeOf}
@@ -207,7 +208,7 @@ function restPose(at) {
 const BEYOND = 10               // how far past the edge of the maps, km
 const CEILING = 20              // the highest the view can be taken, km: well above every cloud
 function move(right, ahead, up = 0) {
-  if (trip) return
+  if (trip || chase) return
   const s = Math.sin(yaw), c = Math.cos(yaw), home = eyeOf(homePose(here)), [x, y, z] = home, to = [pan[0] + right * c + ahead * s, pan[1] - right * s + ahead * c]
   const [e0, n0] = placeAt([x, z]), [e, n] = placeAt([x + to[0], z + to[1]]), [w, o, u, v] = LAND
   // A view that starts out past the edge may stay there.
@@ -246,12 +247,15 @@ const dock = LEVELS.flatMap(([, ids]) => ids), pick = (list, id) => Math.max(0, 
 const order = s => s.example ? dock.length + pick(Object.keys(EXAMPLES), s.example)
   : dock.indexOf(genusOf(s.cloud)) + (genusOf(s.cloud) === s.cloud ? pick(clouds[s.cloud].variants?.species ?? [], s.species) : .5)
 function depart(now) {
-  const from = {...here}, to = {state, x: here.x, z: here.z, alt: altitudeOf(state)}
+  const from = {...here}, to = {state, x: here.x, z: here.z, alt: altitudeOf(state), since: t}   // since: when it came, for its plane
   const g = genusOf(from.state.cloud), h = genusOf(state.cloud)
   const changed = resized(from.state, state)
   // The pair is compared from where the old cloud is seen best. From close by, the way
   // out leads there. From farther off that view fades in first.
-  const strayed = (changed || reframed(from.state, state)) && home && astray(resting, home)
+  const moves = changed || reframed(from.state, state), strayed = moves && home && (chase || astray(resting, home))
+  // Another light, or variation of the cloud, leaves the plane in view.
+  if (moves) chase = null
+  if (!changed) to.since = from.since
   if (strayed) { leave(); resting = home }
   const far = !calm.matches && changed && (g !== h || TOWERS.includes(g) || isLayer(from.state) !== isLayer(state))
   trip = {from, to, far, start: null, pose: resting, bar, centre, wait: strayed ? FADE : 0}
@@ -330,23 +334,23 @@ function drawView(now) {
     // Dragging the sun changes the state without starting anything.
     if (!due) here.state = state
     // The camera already belongs to the new cloud.
-    if (!due || !resting) { home = homePose(here); resting = refocused(restPose(here), now) }
+    if (!due || !resting) { home = homePose(here); resting = chased(refocused(restPose(here), now), now) }
     const pose = resting
     air = mixed(here.alt, here.alt, 0)
     // The Earth is level below the view, wherever that has gone.
-    centre = [here.x + pose.target[0] - home.target[0], here.z + pose.target[2] - home.target[2]]
+    centre = chase ? chase.centre : [here.x + pose.target[0] - home.target[0], here.z + pose.target[2] - home.target[2]]
     // With nothing changing, as when paused, the picture is done after a while.
     const look = JSON.stringify([here.state, pose, t, !!drag, !!focus, sky.width, sky.height])
     alike = look === shown ? alike + 1 : 0; shown = look
     let c
     if (alike < SETTLED || !stage.settled) {
-      c = render(layers.live[0], here, pose, drag || walking || focus ? 0 : 1, 1)
+      c = render(layers.live[0], here, pose, drag || walking || focus || chase && (!paused || chase.near < 1) ? 0 : 1, 1)
       show([c, null], 0, pose, here.state)
     }
     bar = here.alt
     meter(bar.base, bar.top); for (const f of frames) f(bar, pose)
     annotate(pose, null, 0)
-    pointer(due ? null : here, pose, sky.clientWidth, sky.clientHeight, c, cover.edges ?? edges)
+    pointer(due || chase ? null : here, pose, sky.clientWidth, sky.clientHeight, c, cover.edges ?? edges)
     return
   }
   shown = ''
@@ -383,7 +387,7 @@ function drawView(now) {
   const ms = now - trip.start, [A, B] = layers.live
   const came = (whole, least) => trip.warm ? clamp((ms - trip.late) / Math.max(least, whole - trip.late), 0, 1) : 0
   const k = trip.far ? clamp(ms / trip.total, 0, 1) : came(trip.total, Math.min(450, trip.total))
-  const goal = same(to.state, state) || !resized(to.state, state) && !reframed(to.state, state) ? restPose(to) : (trip.goal ?? restPose(to))
+  const goal = chase ? chased(restPose(to), now) : same(to.state, state) || !resized(to.state, state) && !reframed(to.state, state) ? restPose(to) : (trip.goal ?? restPose(to))
   trip.goal = goal
   let pose, wide = 0
   if (trip.views) trip.wide = raised <= 0 ? trip.views[0] : raised >= 1 ? trip.views[1] : blend(...trip.views, raised)
@@ -391,7 +395,8 @@ function drawView(now) {
   if (!trip.far) {
     shift(k)
     const e = ease(clamp(ms / trip.total, 0, 1))
-    pose = calm.matches ? null : blend(trip.pose, goal, e)
+    pose = calm.matches ? null : chase ? goal : blend(trip.pose, goal, e)
+    if (chase) centre = chase.centre
     air = mixed(from.alt, to.alt, e)
     // What cannot be seen is not drawn.
     const over = trip.warm ? ramp(k, .1, .9) : 0, crisp = sharpness
@@ -452,7 +457,7 @@ function drawView(now) {
   }
   if (k >= 1 && trip.warm) {
     here = to
-    resting = home = goal
+    resting = goal; home = chase ? homePose(here) : goal
     layers.live.reverse()
     trip = null
   }
@@ -464,12 +469,14 @@ const resized = (a, b) => a.cloud !== b.cloud || a.species !== b.species
 // under: what throws a shadow on the ground.
 function show(list, dissolve, pose, s = state, under = [here], alone, fades) {
   const eye = eyeOf(pose)
-  stage.show(list, dissolve, {...pose, eye, centre, place: placeAt(centre)}, skyAt(s.lighting, air.base, air.top, eye[1]), s, under, alone, fades)
+  planes = planesAt(t, eye, centre, under, chase?.plane)
+  stage.show(list, dissolve, {...pose, eye, centre, place: placeAt(centre), t, planes}, skyAt(s.lighting, air.base, air.top, eye[1]), s, under, alone, fades)
 }
 function annotate(pose, journey, wide) {
   const w = sky.clientWidth, h = sky.clientHeight, eye = eyeOf(pose)
   ruler(pose, eye, journey ? wide : 0, w, h, journey?.plane)
-  // Moved away, the scale is that of the cloud's new distance.
+  // Moved away, the scale is that of the cloud's new distance. Beside a plane it is the plane's.
+  if (chase) { scaleBar(pose, h); return tags(journey, 0, () => [0, 0], nameOf) }
   const f = direction(pose.yaw, pose.pitch), ahead = !journey && home ? home.target.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0) : pose.distance
   scaleBar(ahead > .2 * pose.distance && !isLayer(here.state) ? {...pose, distance: ahead} : pose, h)
   tags(journey, wide, p => project(pose, eye, p, w, h), nameOf)
@@ -485,7 +492,7 @@ export const shot = (img, opts) => showPicture(img, scene({seed: state.seed, lig
 // has its own control, or hold Shift.
 let drag = null, apart = 0, sliding = false
 const held = new Map()
-const zoomBy = k => zoom = Math.max(.3, Math.min(3, zoom * k))
+const zoomBy = k => chase ? chase.zoom = clamp(chase.zoom * k, .5, 6) : zoom = Math.max(.3, Math.min(3, zoom * k))
 // The middle of the fingers, and how far apart they are.
 function grip() {
   const [a, b] = held.values()
@@ -507,7 +514,7 @@ function slide(dx, dy) {
 let focus = null
 const placed = s => !isLayer(s) || !!s.example || !!resolve(s.cloud, s.species, marks(s)).hole
 // Whether a click would change anything.
-const drifted = () => !trip && !focus && same(here.state, state) && (placed(here.state) ? Math.hypot(...pan) : Math.abs(pan[2])) > .02
+const drifted = () => !trip && !focus && !chase && same(here.state, state) && (placed(here.state) ? Math.hypot(...pan) : Math.abs(pan[2])) > .02
 // Is there cloud within a few pixels of a place in the view?
 const probe = document.createElement('canvas'), lens = probe.getContext('2d', {willReadFrequently: true})
 function onCloud(x, y, r) {
@@ -525,6 +532,73 @@ function onCloud(x, y, r) {
     if (px > 0 && py > 0 && px < w && py < h && data[4 * (j * n + i) + 3] < 215) return true
   }
   return false
+}
+// ---- Beside a plane ---------------------------------------------------------------
+// A click or tap near a plane flies up to it and along with it. The view of the cloud
+// waits where it was, and the next click goes back there.
+let chase = null, planes = []
+const LONG = .063               // a plane, km
+function chased(rest, now) {
+  if (!chase) return rest
+  const c = chase, at = planeNow(c.plane, t), [e, n] = placeAt([at[0], at[2]]), [w, o, u, v] = LAND
+  // Where the maps end, so does the ride.
+  if (!c.back && (e < w || e > o || n < u || n > v)) unchase()
+  const dt = now - (c.seen ?? now); c.seen = now
+  if (!chase) return rest
+  c.near = clamp(c.near + (c.back ? -1 : 1) * Math.min(50, dt) / c.ms, 0, 1)
+  if (c.back && c.near <= 0) { chase = null; return rest }
+  const fov = 36, distance = LONG / (.42 * 2 * Math.tan(fov * rad / 2) * Math.min(1.2, aspect())) * c.zoom, k = soft(c.near)
+  // A little above the middle, clear of the controls.
+  const close = {target: [at[0], at[1] - .06 * distance, at[2]], distance, yaw: c.yaw, pitch: c.pitch, fov}
+  const level = [here.x + rest.target[0] - home.target[0], here.z + rest.target[2] - home.target[2]]
+  c.centre = level.map((v, i) => v + (at[2 * i] - v) * k)
+  return c.near >= 1 ? close : track(rest, close, at, k)
+}
+function startChase(plane) {
+  const eye = eyeOf(resting), at = planeNow(plane, t), heading = Math.atan2(...plane.way)
+  // From where it was seen, but not from right behind it or ahead of it.
+  let yaw = resting.yaw
+  const off = Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)), least = .6
+  if (Math.abs(Math.sin(off)) < Math.sin(least)) yaw = heading + (Math.cos(off) > 0 ? least : Math.PI - least) * (off < 0 ? -1 : 1)
+  if (calm.matches) leave()
+  focus = null; speed = [0, 0, 0]; sky.classList.remove('back')
+  chase = {plane, yaw, pitch: -.1, zoom: 1, near: calm.matches ? 1 : 0, centre, ms: clamp(1100 + 260 * Math.log(Math.hypot(...at.map((v, i) => v - eye[i])) / .2), 1200, 3000)}
+}
+function unchase() {
+  if (!chase || chase.back) return
+  // With the plane out of the view of the cloud, there is no way back that shows both.
+  const rest = restPose(here), eye = eyeOf(rest), at = planeNow(chase.plane, t), f = direction(rest.yaw, rest.pitch), w = aspect()
+  const ahead = at.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0), [x, y] = project(rest, eye, at, w, 1)
+  if (calm.matches || trip || ahead < 2 || x < -w / 2 || x > 1.5 * w || y < -.5 || y > 1.5) { leave(); chase = null } else chase.back = true
+}
+// The plane at a place in the view, or by the near part of its trail.
+function planeBy(x, y, r) {
+  if (trip || chase || !resting || !up) return null
+  const w = sky.clientWidth, h = sky.clientHeight, eye = eyeOf(resting), f = direction(resting.yaw, resting.pitch)
+  let best = null, least = 1
+  for (const p of planes) {
+    const d = p.at.map((v, i) => v - eye[i]), tail = Math.min(8, p.long * .4)
+    const ahead = q => q.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0), end = [p.at[0] - p.way[0] * tail, p.at[1], p.at[2] - p.way[1] * tail]
+    if (p.weight < .5 || ahead(p.at) < .1) continue
+    const [a, b] = project(resting, eye, p.at, w, h)
+    if (a < 0 || b < 0 || a > w || b > h) continue
+    let miss = Math.hypot(a - x, b - y) / r
+    if (ahead(end) > .1) {
+      const [u, v] = project(resting, eye, end, w, h), k = clamp(((x - a) * (u - a) + (y - b) * (v - b)) / ((u - a) ** 2 + (v - b) ** 2 + 1e-6), 0, 1)
+      miss = Math.min(miss, Math.hypot(a + (u - a) * k - x, b + (v - b) * k - y) / r * 2.4)
+    }
+    // Not one that a cloud hides.
+    const behind = isLayer(here.state) ? eye[1] < here.alt.base : !p.id.startsWith('storm') && Math.hypot(...d) > Math.hypot(...home.target.map((v, i) => v - eye[i]))
+    if (miss < least && !(behind && clearAt(a, b) < .3)) { best = p; least = miss }
+  }
+  return best
+}
+// How much of the sky shows through at a place in the view.
+function clearAt(x, y) {
+  const {canvas} = layers.live[0], k = canvas.width / sky.clientWidth
+  probe.width = probe.height = 1
+  lens.drawImage(canvas, x * k - .5, y * k - .5, 1, 1, 0, 0, 1, 1)
+  return lens.getImageData(0, 0, 1, 1).data[3] / 255
 }
 function refocus() {
   const from = resting, eye = eyeOf(from), at = home.target
@@ -556,15 +630,19 @@ let menu = false, felt = 0
 addEventListener('pointerdown', () => menu = !!document.querySelector('.pop'), true)
 sky.addEventListener('pointerup', e => {
   const finger = e.pointerType === 'touch'
-  if (e.button || e.shiftKey || menu || !press || !drifted()) return
-  if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > (finger ? 8 : 5) || e.timeStamp - press[2] > 400 || !onCloud(...placeIn(e), finger ? 18 : 10)) return
+  if (e.button || e.shiftKey || menu || !press) return
+  if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > (finger ? 8 : 5) || e.timeStamp - press[2] > 400) return
+  if (chase) { if (chase.back) chase.back = false; else unchase(); return }
+  const plane = planeBy(...placeIn(e), finger ? 48 : 36)
+  if (plane) return startChase(plane)
+  if (!drifted() || !onCloud(...placeIn(e), finger ? 18 : 10)) return
   // The sheet of a phone stays up for this tap, and any other tap on the sky closes it.
   e.preventDefault(); sky.classList.remove('back'); refocus()
 })
 sky.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || held.size || e.timeStamp - felt < 90) return
   felt = e.timeStamp
-  sky.classList.toggle('back', drifted() && onCloud(...placeIn(e), 10))
+  sky.classList.toggle('back', !!planeBy(...placeIn(e), 36) || drifted() && onCloud(...placeIn(e), 10))
 })
 
 let press
@@ -579,6 +657,7 @@ sky.onpointermove = e => {
   if (sliding || held.size > 1) slide(dx, dy)
   else if (e.shiftKey) api.sun(state.bearing + dx * .25, state.elevation - dy * .15)
   // The near side of the cloud follows the pointer.
+  else if (chase) { chase.yaw += dx * .004; chase.pitch = clamp(chase.pitch - dy * .004, -1.3, 1.3) }
   else { yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
 }
 // On a phone, a tap on the sky hurries a journey along. With the sheet up it only
@@ -607,6 +686,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); fast = e.shiftKey })
 addEventListener('keydown', e => fast = e.shiftKey)
 addEventListener('blur', () => keys.clear())
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.pop')) unchase() })
 let fast = false
 function walk(now) {
   const dt = Math.min(.05, (now - (walked ?? now)) / 1000), want = [0, 0, 0]
@@ -615,7 +695,7 @@ function walk(now) {
   const long = Math.max(1, Math.hypot(...want)), pace = clamp(.4 * (resting?.distance ?? 5), .5, 12) * (fast ? 3 : 1) / long
   // It gathers speed and comes to rest rather than starting and stopping dead.
   const k = 1 - Math.exp(-dt / .14)
-  speed = trip ? [0, 0, 0] : speed.map((v, i) => v + (want[i] * pace - v) * k)
+  speed = trip || chase ? [0, 0, 0] : speed.map((v, i) => v + (want[i] * pace - v) * k)
   walking = Math.hypot(...speed) > .002
   if (walking) move(...speed.map(v => v * dt)); else speed = [0, 0, 0]
 }
@@ -628,7 +708,7 @@ let measured = true
 try { measured = localStorage.getItem(SCALE_KEY) !== 'off' } catch {}
 document.body.classList.toggle('plain', !measured)
 export const api = {
-  get state() { return state }, get yaw() { return yaw }, get paused() { return paused }, get measured() { return measured },
+  get state() { return state }, get yaw() { return chase ? chase.yaw : yaw }, get paused() { return paused }, get measured() { return measured },
   get travelling() { return !!trip || !same(here.state, state) }, set,
   watch(f) { watchers.add(f); return () => watchers.delete(f) },
   frame(f) { frames.add(f); return () => frames.delete(f) },
@@ -646,7 +726,7 @@ export const api = {
   holdSun(on) { drag = on ? [0, 0] : null },
   shuffle: () => set({seed: Math.floor(Math.random() * 1000)}, {keepCamera: true}),
   pause() { paused = !paused; emit() },
-  reset() { if (!trip && resting && home && astray(resting, home)) leave(); resetCamera(); state = {...state, ...sunOf(state.lighting)} },
+  reset() { if (!trip && resting && home && astray(resting, home)) leave(); chase = null; resetCamera(); state = {...state, ...sunOf(state.lighting)} },
   measure() { measured = !measured; document.body.classList.toggle('plain', !measured); try { localStorage.setItem(SCALE_KEY, measured ? 'on' : 'off') } catch {}; emit() },
   still() {}
 }

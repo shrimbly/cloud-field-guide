@@ -124,19 +124,19 @@
   loadingAt(0)
   // Without it, or on a browser that cannot do this, there is the sky and the words.
   try {
-    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=69')
+    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=70')
     const {width, height} = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 1100 / width)
     canvas.width = Math.round(width * k); canvas.height = Math.round(height * k)
     const off = canvas.transferControlToOffscreen()
     film.then(film => worker.postMessage({canvas: off, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}, [off])).catch(() => {})
   } catch {}
 </script>
-<link rel="stylesheet" href="style.css?v=69">
+<link rel="stylesheet" href="style.css?v=70">
 
 <main id="app">
   <div id="stage">
     <div id="view">
-      <canvas id="sky" aria-label="Cloud. Drag to look around, scroll or pinch to zoom, drag with two fingers or the right button to move, or use W, A, S and D, with Q for up and E for down. Hold Shift and drag to move the sun."></canvas>
+      <canvas id="sky" aria-label="Cloud. Drag to look around, scroll or pinch to zoom, drag with two fingers or the right button to move, or use W, A, S and D, with Q for up and E for down. Hold Shift and drag to move the sun. Click near a plane to fly beside it, and again to come back."></canvas>
       <canvas id="past" aria-hidden="true"></canvas>
       <div id="ruler" class="ruler" aria-hidden="true"></div>
       <div id="tags" class="tags" aria-hidden="true"></div>
@@ -149,6 +149,6 @@
   <div id="ui" inert></div>
   <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
 </main>
-<script type="module" src="viewer.mjs?v=69" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
+<script type="module" src="viewer.mjs?v=70" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
 <script defer src="/_vercel/insights/script.js"></script>

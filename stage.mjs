@@ -8,6 +8,7 @@
 // they are.
 import {createCloudRenderer} from './vendor/engine/index.mjs'
 import {GROUND, createGround, dipOf} from './ground.mjs'
+import {PLANES, createPlanes} from './planes.mjs'
 
 const PATCHES = [
   ['+grain*.009,1.)', '+grain*.009,textureLod(imageTex,uv,0.).a)'],
@@ -100,6 +101,7 @@ float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 ${GROUND}
+${PLANES}
 void main(){
   vec2 st=gl_FragCoord.xy/resolution;
   vec4 a=texture(a0,st),b=texture(b0,st),c;
@@ -117,11 +119,13 @@ void main(){
   vec3 front=vec3(sin(angles.x),0.,cos(angles.x)),right=vec3(front.z,0.,-front.x);
   vec3 up=vec3(0,1,0)*cos(angles.y)-front*sin(angles.y);
   vec3 rd=normalize(front*cos(angles.y)+vec3(0,1,0)*sin(angles.y)+tan(fov*.5)*(uv.x*right+uv.y*up));
+  float open=c.a;
   // Hills can stand a little above the level of the eye.
   if((c.a>.004||bare<.5)&&rd.y<(globe.w<relief?.12:0.)){
     vec4 g=land(rd,c.rgb,c.a);
     c.rgb=mix(c.rgb,g.rgb,g.a);
   }
+  c.rgb=planes(rd,c.rgb,open,shore,2.*tan(fov*.5)/resolution.y);
   frag=vec4(c.rgb,1);
 }`
 
@@ -147,12 +151,12 @@ export function createStage(canvas) {
     gl.uniform1i(at(n), i)
   })
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-  const ground = createGround(gl, prog)
+  const ground = createGround(gl, prog), planes = createPlanes(gl, prog)
   const U = Object.fromEntries(['use', 'alone', 'fades', 'dissolve', 'resolution', 'angles', 'spot', 'direct', 'skylight', 'fov', 'alt'].map(n => [n, at(n)]))
   // layers: the canvas behind and the one in front, null when unused.
   // under: the clouds over the ground, for their shadows.
   const show = (layers, dissolve, cam, lamp, sun, under, alone = [0, 0], fades = [0, 0]) => {
-    ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place)
+    ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place); planes.set(cam.planes, cam.t, lamp, cam.eye)
     layers.forEach((c, i) => {
       if (!c) return
       gl.activeTexture(gl.TEXTURE0 + i)

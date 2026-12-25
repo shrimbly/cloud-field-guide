@@ -157,6 +157,7 @@ float before(sampler3D form,vec4 box,vec4 size,vec4 course,vec4 stand,vec4 lay,f
 // The clear sky low over the horizon, for the air in front of a hill that hides a cloud.
 vec3 airlight(vec3 rd){float y=rd.y+.047;return film(mix(zenith,horizon,exp(-9.1*sqrt(.0009+y*y))));}
 // The colour of the land along a ray, and how much of the view it fills.
+float shore=1e6;                         // how far off it is, km, once land() has found it
 vec4 land(vec3 rd,vec3 far,float open){
   float px=2.*tan(fov*.5)/resolution.y, down=-rd.y;
   // Find the surface. Steps are as long as the steepest slope allows.
@@ -185,6 +186,7 @@ vec4 land(vec3 rd,vec3 far,float open){
     if(i==199&&end<1200.){hit=true;end=t;}
   }
   if(!hit)return vec4(far,0.);
+  shore=end;
   // Land nearer than the cloud hides it.
   if(open<.996){
     float hides=before(form0,box0,size0,bend0,stand0,lay0,weight.x,rd,b,end);
