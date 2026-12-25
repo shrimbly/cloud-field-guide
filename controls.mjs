@@ -2,6 +2,7 @@
 // and the light. System type, soft corners, real elevation. The renders bring
 // the colour.
 import {api, clouds, EXAMPLES, FEATURES, genera, genusOf, LEVELS, lighting, lightName, scenesOf, shot, SPECIES, VARIETIES, varietiesFor} from './core.mjs'
+import {elevationAt, paintSky, riseOf} from './horizon.mjs'
 
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild }
 export const say = (e, text) => { if (e.textContent !== text) e.textContent = text }
@@ -79,11 +80,9 @@ addEventListener('focusout', hideTip)
 addEventListener('pointerdown', hideTip)
 
 // ---- Light -------------------------------------------------------------------------
-// The engine's own film curve, so a swatch is the colour the sky really has.
-const film = c => c.map(x => { const v = x * (1.32 * x + .159) / (x * (1.32 * x + .95) + .224); return Math.round(255 * Math.min(1, Math.max(v, 0) ** .48)) })
-const css = c => `rgb(${film(c).join(' ')})`
-const skyOf = id => { const l = lighting[id]; return {zenith: css(l.zenith), horizon: css(l.horizon), below: css(l.below), sun: css(l.direct)} }
-const swatch = id => { const s = skyOf(id); return `linear-gradient(${s.zenith}, ${s.horizon} 78%, ${s.below} 78%)` }
+// Always the same cumulus: a grey layer looks much the same in every light. The seed is
+// that of the stored pictures, so none of these has to be drawn.
+export const lightLook = lighting => ({cloud: 'cumulus', species: 'humilis', seed: 18, lighting})
 const LIGHTS = Object.keys(lighting)
 
 // Arrow keys move through a group of buttons.
@@ -207,55 +206,57 @@ export function picks(list, {multi = false, label} = {}) {
     return root
   }
 }
-const lightList = () => LIGHTS.map(id => ({id, name: lightName(id), swatch: swatch(id), on: api.state.lighting === id, run: () => api.set({lighting: id})}))
+const lightList = () => LIGHTS.map(id => ({id, name: lightName(id), look: lightLook(id), on: api.state.lighting === id, run: () => api.set({lighting: id})}))
 
 // ---- The sky strip: drag the sun or moon to where it should stand ------------------
 // The strip is the whole horizon unrolled, with the way you are looking in the
-// middle. The brighter window is what the picture shows.
+// middle. The brighter part is what the picture shows. horizon.mjs paints it.
 export function skyStrip(onEnd) {
-  const root = el(`<div class="strip" role="slider" tabindex="0" aria-label="Sun position" aria-valuemin="-2" aria-valuemax="85">
-    <i class="window"></i><i class="orb"></i></div>`)
-  const [win, orb] = root.children
-  let was = '', grab = null
-  const TOP = 72, H = .82     // degrees at the top edge, and where the horizon lies
+  const root = el(`<div class="strip" role="slider" tabindex="0" aria-label="Sun position" aria-valuemin="-2" aria-valuemax="85"><canvas></canvas></div>`), canvas = root.firstChild
+  const HOLD = 22     // how near the sun a press takes hold of it, px
+  let was = '', grab = null, yaw = api.yaw, wide = .2, skyline
+  const turned = () => ((api.state.bearing - yaw * 180 / Math.PI) % 360 + 540) % 360 - 180
   const place = (b, pose) => {
-    const s = api.state, w = root.clientWidth, h = root.clientHeight
+    const s = api.state, w = root.clientWidth
     if (!w) return
-    const turn = ((s.bearing - api.yaw * 180 / Math.PI) % 360 + 540) % 360 - 180
-    const key = [turn.toFixed(1), s.elevation.toFixed(1), w, s.lighting].join()
     if (pose) {
-      const sky = document.querySelector('#sky'), wide = 2 * Math.atan(Math.tan(pose.fov * Math.PI / 360) * sky.clientWidth / sky.clientHeight) * 180 / Math.PI
-      const width = `${Math.min(100, wide / 3.6).toFixed(1)}%`
-      if (win.style.width !== width) win.style.width = width
+      yaw = pose.yaw
+      const sky = document.querySelector('#sky')
+      wide = Math.atan(Math.tan(pose.fov * Math.PI / 360) * sky.clientWidth / sky.clientHeight) / Math.PI
     }
+    const turn = turned(), key = [turn.toFixed(1), s.elevation.toFixed(1), yaw.toFixed(3), wide.toFixed(3), w, s.lighting].join()
     if (key === was) return
     was = key
-    orb.style.transform = `translate(${(turn / 360 + .5) * w}px, ${h * H * (1 - Math.min(TOP, s.elevation) / TOP)}px)`
+    paintSky(canvas, {light: s.lighting, turn, elevation: s.elevation, yaw, wide, skyline: skyline ??= api.skyline()})
     root.setAttribute('aria-valuenow', Math.round(s.elevation))
     root.setAttribute('aria-valuetext', `${Math.round(s.elevation)} degrees high, ${Math.abs(turn) < 25 ? 'ahead' : Math.abs(turn) > 155 ? 'behind' : turn > 0 ? 'right' : 'left'}`)
   }
-  const paint = () => {
-    const c = skyOf(api.state.lighting)
-    root.style.background = `linear-gradient(${c.zenith}, ${c.horizon} ${H * 100}%, ${c.below} ${H * 100}%)`; orb.style.background = c.sun; root.style.setProperty('--sun', c.sun)
-    root.classList.toggle('night', api.state.lighting === 'moon')
-  }
   const aim = e => {
-    const r = root.getBoundingClientRect(), x = (e.clientX - r.left - grab[0]) / r.width, y = (e.clientY - r.top - grab[1]) / r.height
-    api.sun((Math.max(0, Math.min(1, x)) - .5) * 360 + api.yaw * 180 / Math.PI, Math.max(-2, Math.min(TOP, (1 - y / H) * TOP)))
+    const r = root.getBoundingClientRect(), x = (e.clientX - r.left - grab.dx) / r.width, y = (e.clientY - r.top - grab.dy) / r.height
+    api.sun((Math.max(0, Math.min(1, x)) - .5) * 360 + yaw * 180 / Math.PI, elevationAt(y))
+    // Right away, so that the sun stays under the pointer when the clouds are slow to draw.
+    place()
   }
   root.onpointerdown = e => {
+    if (grab || e.button) return
     // Keep hold of the sun where it was grabbed. Elsewhere it comes to the pointer.
-    const o = orb.getBoundingClientRect(), dx = e.clientX - o.left - o.width / 2, dy = e.clientY - o.top - o.height / 2
-    grab = Math.hypot(dx, dy) < 18 ? [dx, dy] : [0, 0]
-    root.setPointerCapture(e.pointerId); root.classList.add('held'); api.holdSun(true); aim(e)
+    const r = root.getBoundingClientRect(), dy = e.clientY - r.top - riseOf(api.state.elevation) * r.height
+    let dx = e.clientX - r.left - (turned() / 360 + .5) * r.width
+    dx -= Math.round(dx / r.width) * r.width
+    const on = Math.hypot(dx, dy) < HOLD
+    grab = {id: e.pointerId, dx: on ? dx : 0, dy: on ? dy : 0}
+    root.setPointerCapture(e.pointerId); root.classList.add('held'); api.holdSun(true)
+    if (!on) aim(e)
   }
-  root.onpointermove = e => grab && aim(e)
-  root.onpointerup = root.onpointercancel = () => { grab = null; root.classList.remove('held'); api.holdSun(false) }
+  root.onpointermove = e => { if (grab?.id === e.pointerId) aim(e) }
+  const drop = () => { if (grab) { grab = null; root.classList.remove('held'); api.holdSun(false) } }
+  root.onpointerup = root.onpointercancel = root.onlostpointercapture = e => { if (grab?.id === e.pointerId) drop() }
   root.onkeydown = e => {
     const d = {ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 3], ArrowDown: [0, -3]}[e.key]
-    if (d) { e.preventDefault(); e.stopPropagation(); api.sun(api.state.bearing + d[0], api.state.elevation + d[1]) }
+    if (d) { e.preventDefault(); e.stopPropagation(); api.sun(api.state.bearing + d[0], api.state.elevation + d[1]); place() }
   }
-  paint(); onEnd(api.watch(paint)); onEnd(api.frame(place)); requestAnimationFrame(() => place())
+  const again = () => place()
+  onEnd(api.watch(again)); onEnd(api.frame(place)); onEnd(drop); requestAnimationFrame(again)
   return root
 }
 // Lights and the sun together, for popovers.
@@ -263,7 +264,8 @@ export const lightPanel = onEnd => {
   const root = el('<div class="lightbox"></div>')
   const row = el('<div class="chips" role="radiogroup" aria-label="Light"></div>')
   for (const l of lightList()) {
-    const b = el(`<button role="radio"><i style="background:${l.swatch}"></i><span>${l.name}</span></button>`)
+    const b = el(`<button role="radio"><span>${l.name}</span></button>`)
+    b.prepend(thumb(l.look, onEnd))
     b.onclick = l.run; row.append(b)
     const mark = () => b.setAttribute('aria-checked', api.state.lighting === l.id); mark(); onEnd(api.watch(mark))
   }

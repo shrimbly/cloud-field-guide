@@ -9,6 +9,7 @@ import {createLayer, createStage} from './stage.mjs'
 import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, lookOf, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
 import {heightAt, LAND, loadLand, placeOf} from './ground.mjs'
+import {skylineOf} from './horizon.mjs'
 import {createPointer} from './pointer.mjs'
 import {planeNow, planesAt} from './planes.mjs'
 import {cover, small} from './screen.mjs'
@@ -746,6 +747,7 @@ export const api = {
   pickExample: id => state.example === id || set(EXAMPLES[id]),
   pickScene: id => set({cloud: id, species: undefined, varieties: []}),
   sun(bearing, elevation) { state = {...state, bearing, elevation: Math.max(-2, Math.min(85, elevation))} },
+  skyline: () => skylineOf(heightAt, placeAt(centre)),
   holdSun(on) { drag = on ? [0, 0] : null },
   shuffle: () => set({seed: Math.floor(Math.random() * 1000)}, {keepCamera: true}),
   pause() { paused = !paused; emit() },

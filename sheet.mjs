@@ -6,7 +6,7 @@
 // --p says how far it is up: 0 at rest, 1 with the tray and 2 with every cloud. style.css
 // draws everything from that.
 import {api, FEATURES, genera, genusOf, LEVELS, lighting, lightName} from './core.mjs'
-import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, pop, say, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
+import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, lightLook, pop, say, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
 import {atlasButton} from './atlas.mjs'
 import {cover, short} from './screen.mjs'
 
@@ -103,9 +103,7 @@ function lightPage(onEnd) {
   const root = el('<div class="sh-page"><div class="sh-row sh-lights" role="radiogroup" aria-label="Light"></div></div>'), row = root.firstChild
   const strip = skyStrip(onEnd), what = el('<p></p>'), tell = () => say(what, `Drag the ${api.state.lighting === 'moon' ? 'moon' : 'sun'}`)
   tell(); onEnd(api.watch(tell)); strip.append(what); root.prepend(strip)
-  // Always a cumulus: a grey layer looks much the same in every light.
-  const look = lighting => ({cloud: 'cumulus', species: 'humilis', lighting})
-  for (const id of Object.keys(lighting)) { const b = tile({name: lightName(id), look: () => look(id), run: () => { api.set({lighting: id}); centre(b) }}, onEnd, () => api.state.lighting === id); row.append(b) }
+  for (const id of Object.keys(lighting)) { const b = tile({name: lightName(id), look: lightLook(id), run: () => { api.set({lighting: id}); centre(b) }}, onEnd, () => api.state.lighting === id); row.append(b) }
   arrows(row)
   root.ready = () => centre(row.querySelector('[aria-checked=true]'), true)
   return root
