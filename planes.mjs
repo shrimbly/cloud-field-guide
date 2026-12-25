@@ -104,14 +104,14 @@ vec3 planes(vec3 rd,vec3 c,float open,float ground,float px){
     vec3 aside=cross(rd,u)/sqrt(D);
     float x=-dot(w,aside);
     if(t>0.&&k>-.1&&k<len&&abs(x)<.9+2.*m){
-      float at=flyWay[i].w-k,old=max(0.,k),r=.0015+.029*old/pow(1.+old,.42);
+      float at=flyWay[i].w-k,old=max(0.,k),r=.0015+.02*old/pow(1.+old,.42);
       x+=r*(1.5*(noise(vec2(at*1.1,3.))-.5)+.8*(noise(vec2(at*3.7,9.))-.5))*smoothstep(.5,6.,old);
-      float wide=max(r,.8*m),two=.0099*(u.z*aside.x-u.x*aside.z);
+      float wide=max(r,.7*m),two=.0099*(u.z*aside.x-u.x*aside.z);
       vec2 e=vec2(x-two,x+two)/wide;e=exp(-e*e);
       float lumps=mix(1.,.45+1.1*noise(vec2(at*2.3,x/r*.7+20.)),smoothstep(.3,5.,old));
       // Close by, fresh trails are a string of puffs.
       lumps*=mix(1.,.35+1.3*noise(vec2(at*110.,x/r*.8+5.)),smoothstep(.004,.0008,m)*smoothstep(.03,.1,old));
-      float thick=2.4*(e.x+e.y)*(r/wide)/(1.+.09*old)*lumps/max(.3,sqrt(D));
+      float thick=1.5*(e.x+e.y)*(r/wide)/(1.+.09*old)*lumps/max(.3,sqrt(D));
       thick*=smoothstep(.015,.08,k)*smoothstep(len,len*.45,k+(noise(vec2(at*.8,31.))-.5)*len*.25);
       // Ice shines towards the sun, and is evenly white elsewhere.
       float glow=max(0.,dot(rd,sunward));
