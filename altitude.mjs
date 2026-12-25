@@ -20,8 +20,10 @@ const BASE = {
 
 // Real km per scene km. The engine draws fair-weather cumulus, shallow layers
 // and lenses larger than life to fill the view; deep convection is life size,
-// and so is the great roll of a volutus.
+// and so is the great roll of a volutus. A supercell is half as large again as
+// drawn: its top stands well above the planes, near 16 km.
 const SCALE = {
+  supercell: 1.5,
   cumulus: {humilis: .35, mediocris: .5, congestus: .75, fractus: .4},
   stratocumulus: {volutus: 1, other: .5}, sea: .5, lenticular: .5, altocumulus: {lenticularis: .6, volutus: .6}
 }

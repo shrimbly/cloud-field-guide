@@ -124,14 +124,14 @@
   loadingAt(0)
   // Without it, or on a browser that cannot do this, there is the sky and the words.
   try {
-    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=72')
+    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=73')
     const {width, height} = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 1100 / width)
     canvas.width = Math.round(width * k); canvas.height = Math.round(height * k)
     const off = canvas.transferControlToOffscreen()
     film.then(film => worker.postMessage({canvas: off, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}, [off])).catch(() => {})
   } catch {}
 </script>
-<link rel="stylesheet" href="style.css?v=72">
+<link rel="stylesheet" href="style.css?v=73">
 
 <main id="app">
   <div id="stage">
@@ -149,6 +149,6 @@
   <div id="ui" inert></div>
   <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
 </main>
-<script type="module" src="viewer.mjs?v=72" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
+<script type="module" src="viewer.mjs?v=73" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
 <script defer src="/_vercel/insights/script.js"></script>

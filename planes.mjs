@@ -23,10 +23,12 @@ const AIRWAYS = [
 ].map(a => { const b = (a.bearing - HEADING) * rad; return {...a, way: [Math.sin(b), Math.cos(b)], up: a.level * 100 * foot - LEVEL} })
 const chance = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v) }
 
-// Beside a storm there is always one, for its size: it skims past in front of the anvil,
-// a little higher than the top, and is in view as the camera arrives.
+// Beside a storm there is always one, for its size, in view as the camera arrives. It skims
+// past in front of the anvil, a little higher than the top. A storm that stands higher than
+// planes fly has it pass below its top, well out in front.
 const STORMS = ['cumulonimbus', 'supercell']
-const past = ({x, z, alt, since = 0}) => ({by: [x, z - 4], way: [Math.cos(.12), Math.sin(.12)], up: Math.min(12.5, Math.max(10.9, alt.top + 1)), gap: 64, trail: 30, first: -7 - since * SPEED})
+const TALL = 13                 // km
+const past = ({x, z, alt, since = 0}) => ({by: [x, z - (alt.top > TALL ? 24 : 4)], way: [Math.cos(.12), Math.sin(.12)], up: alt.top > TALL ? 9.4 : Math.min(12.5, Math.max(10.9, alt.top + 1)), gap: 64, trail: 30, first: -7 - since * SPEED})
 const ramp = (v, a, b) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
 const CLEAR = 20                // how far from a storm the airways pass, km
 
@@ -51,9 +53,9 @@ export function planesAt(t, eye, centre, under = [], kept) {
     }
   }
   // No airway leads through a storm.
-  const clear = (way) => (at, long) => storms.reduce((w, {x, z, weight = 1}) => {
+  const clear = (way) => (at, long) => storms.reduce((w, {x, z, alt, weight = 1}) => {
     const dx = x - at[0], dz = z - at[2], along = Math.max(-long, Math.min(0, dx * way[0] + dz * way[1]))
-    return w * (1 - weight * (1 - ramp(Math.hypot(dx - along * way[0], dz - along * way[1]), CLEAR - 6, CLEAR)))
+    return w * (1 - weight * (1 - ramp(Math.hypot(dx - along * way[0], dz - along * way[1]), (CLEAR - 6) * alt.scale, CLEAR * alt.scale)))
   }, 1)
   AIRWAYS.forEach((a, i) => add(a, 'airway'.padEnd(7 + i, '+'), clear(a.way)))
   // Two pictures of one storm, as in a change of light, share its plane.

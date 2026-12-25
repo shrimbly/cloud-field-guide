@@ -38,7 +38,7 @@ export function createMeter(root) {
 
 // Heights across the whole view while two clouds are compared.
 export function createRuler(root) {
-  const marks = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12].map(h => {
+  const marks = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16].map(h => {
     const m = document.createElement('div')
     m.innerHTML = `<i></i><span>${h ? h + ' km' : 'Ground'}</span>`
     root.append(m)

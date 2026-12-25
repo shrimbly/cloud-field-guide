@@ -92,6 +92,12 @@ function resetCamera() { base = frame(state.cloud, aspect(), state.species, stat
     base = {...base, pitch: OPEN.pitch, position: focus.map((v, i) => v + (base.position[i] - v) * far),
       fov: 2 / rad * Math.atan(Math.tan(OPEN.fov * rad / 2) * Math.max(1, .95 / aspect()))}
   }
+  // A storm larger than life would be left far out at sea on a tall screen, small and pale.
+  // Most of the way back is traded for a wider lens there.
+  if (LOOK_UP.has(state.cloud) && scaleOf(state.cloud, state.species) > 1 && !state.example && narrow() > 1) {
+    const {focus} = resolve(state.cloud, state.species, marks(state)), k = narrow() ** -.8
+    base = {...base, position: focus.map((v, i) => v + (base.position[i] - v) * k), fov: 2 / rad * Math.atan(Math.tan(base.fov * rad / 2) / k)}
+  }
   yaw = base.yaw; pitch = restPitch(); zoom = 1; pan = [0, 0, 0]; focus = null }
 const rad = Math.PI / 180, OPEN = {far: 1.6, pitch: .19, fov: 33, sky: .8}, overHill = () => state.cloud === 'cumulus' && state.species === 'humilis' && !marks(state).length
 let pan = [0, 0, 0]             // how far the view has been moved over the land, and up, km

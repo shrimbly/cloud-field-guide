@@ -1,6 +1,6 @@
 // Made by scripts/make-pictures.mjs
 export const drawn = {
- "look": "sle4z7",
+ "look": "qh74ct",
  "files": {
   "cirrus|alpine|18|fibratus|": "cirrus-fibratus-alpine.jpg",
   "cirrus|silver|18|fibratus|": "cirrus-fibratus-silver.jpg",
@@ -681,13 +681,6 @@ export const drawn = {
   "cumulus|ember|18|humilis|radiatus": "cumulus-humilis-radiatus-ember.jpg",
   "cumulus|storm|18|humilis|radiatus": "cumulus-humilis-radiatus-storm.jpg",
   "cumulus|moon|18|humilis|radiatus": "cumulus-humilis-radiatus-moon.jpg",
-  "cumulus|alpine|18|mediocris|radiatus": "cumulus-mediocris-radiatus-alpine.jpg",
-  "cumulus|silver|18|mediocris|radiatus": "cumulus-mediocris-radiatus-silver.jpg",
-  "cumulus|dawn|18|mediocris|radiatus": "cumulus-mediocris-radiatus-dawn.jpg",
-  "cumulus|gold|18|mediocris|radiatus": "cumulus-mediocris-radiatus-gold.jpg",
-  "cumulus|ember|18|mediocris|radiatus": "cumulus-mediocris-radiatus-ember.jpg",
-  "cumulus|storm|18|mediocris|radiatus": "cumulus-mediocris-radiatus-storm.jpg",
-  "cumulus|moon|18|mediocris|radiatus": "cumulus-mediocris-radiatus-moon.jpg",
   "cumulonimbus|alpine|18|calvus|praecipitatio": "cumulonimbus-calvus-praecipitatio-alpine.jpg",
   "cumulonimbus|silver|18|calvus|praecipitatio": "cumulonimbus-calvus-praecipitatio-silver.jpg",
   "cumulonimbus|dawn|18|calvus|praecipitatio": "cumulonimbus-calvus-praecipitatio-dawn.jpg",
