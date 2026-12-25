@@ -124,14 +124,49 @@
   loadingAt(0)
   // Without it, or on a browser that cannot do this, there is the sky and the words.
   try {
-    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=76')
+    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=77')
     const {width, height} = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 1100 / width)
     canvas.width = Math.round(width * k); canvas.height = Math.round(height * k)
     const off = canvas.transferControlToOffscreen()
     film.then(film => worker.postMessage({canvas: off, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}, [off])).catch(() => {})
   } catch {}
 </script>
-<link rel="stylesheet" href="style.css?v=76">
+<link rel="stylesheet" href="style.css?v=77">
+<!-- Everything the first cloud needs, named here so that it comes at once and not file by file
+     as each asks for the next. tests/files.test.mjs keeps the list right. -->
+<link rel="modulepreload" href="viewer.mjs?v=77">
+<link rel="modulepreload" href="core.mjs">
+<link rel="modulepreload" href="vendor/engine/index.mjs">
+<link rel="modulepreload" href="vendor/engine/library.mjs">
+<link rel="modulepreload" href="vendor/engine/taxonomy.mjs">
+<link rel="modulepreload" href="vendor/engine/samples.mjs">
+<link rel="modulepreload" href="vendor/engine/forms.mjs">
+<link rel="modulepreload" href="vendor/engine/ice.mjs">
+<link rel="modulepreload" href="vendor/engine/shapes.mjs">
+<link rel="modulepreload" href="vendor/engine/lightning.mjs">
+<link rel="modulepreload" href="altitude.mjs">
+<link rel="modulepreload" href="stage.mjs">
+<link rel="modulepreload" href="ground.mjs">
+<link rel="modulepreload" href="world.mjs">
+<link rel="modulepreload" href="screen.mjs">
+<link rel="modulepreload" href="planes.mjs">
+<link rel="modulepreload" href="airliner.mjs">
+<link rel="modulepreload" href="meter.mjs">
+<link rel="modulepreload" href="horizon.mjs">
+<link rel="modulepreload" href="pointer.mjs">
+<link rel="modulepreload" href="thumbs.mjs">
+<link rel="modulepreload" href="pictures/index.mjs">
+<link rel="modulepreload" href="controls.mjs">
+<link rel="modulepreload" href="dock.mjs">
+<link rel="modulepreload" href="atlas.mjs">
+<link rel="modulepreload" href="atlas-data.mjs">
+<link rel="modulepreload" href="sheet.mjs">
+<link rel="preload" as="fetch" crossorigin href="vendor/engine/bake.glsl">
+<link rel="preload" as="fetch" crossorigin href="vendor/engine/ice.glsl">
+<link rel="preload" as="fetch" crossorigin href="vendor/engine/lightning.glsl">
+<link rel="preload" as="fetch" crossorigin href="vendor/engine/trace.glsl">
+<link rel="preload" as="fetch" crossorigin href="vendor/engine/volume.glsl">
+<link rel="preload" as="fetch" crossorigin fetchpriority="low" href="vendor/engine/cells.gz?v=1">
 
 <main id="app">
   <div id="stage">
@@ -149,6 +184,6 @@
   <div id="ui" inert></div>
   <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
 </main>
-<script type="module" src="viewer.mjs?v=76" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
+<script type="module" src="viewer.mjs?v=77" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
 <script defer src="/_vercel/insights/script.js"></script>

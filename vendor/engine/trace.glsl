@@ -653,7 +653,8 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
   float len=min(23.,travel);
   if(len>.0&&rays>0.){
     float occluded=0.;
-    int n=quality==2?28:quality==1?16:13;
+    // A sky of falling ice alone casts no shafts: its volume is empty.
+    int n=kind==12?0:quality==2?28:quality==1?16:13;
     for(int i=0;i<28;++i){
       if(i>=n)break;
       vec3 q=eye+len*((float(i)+jitter)/float(n))*rd;
@@ -663,7 +664,7 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
       float visibility=textureLod(lighting,uv,.0).r;
       occluded+=(1.-visibility*visibility)*exp(-.093*interval.x);
     }
-    float path=occluded*len/float(n);
+    float path=occluded*len/float(max(n,1));
     float strength=rays*haze*path;
     float forward=pow(max(0.,mu),8.);
     rad*=exp(-min(1.37,strength*(.079+forward*.103)*(.66+.34*T)*(blanket()?1.:1.-.97*T)));

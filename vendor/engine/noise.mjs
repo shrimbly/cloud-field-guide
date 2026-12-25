@@ -1,5 +1,6 @@
 // Bake one repeatable seamless noise volume locally. No third-party assets.
 import {writeFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
 let seed=773134;
 const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 const smooth=t=>t*t*(3-2*t);
@@ -34,4 +35,13 @@ for(let z=0,i=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
   data[i++]=(0.58*f[0](q,r,s)+0.25*f[1](q,r,s)+0.12*f[2](q,r,s)+0.05*f[3](q,r,s))*255;
   for(let j=0;j<3;j++)data[i++]=w[j](q,r,s)*255;
 }
-writeFileSync(new URL('./cells.dat',import.meta.url),data);
+// Stored channel by channel, each value less the one before it along z, y and x, which
+// packs into half the size. unpack() in index.mjs puts it back.
+const at=(x,y,z,c)=>x<0||y<0||z<0?0:data[4*(x+N*(y+N*z))+c];
+const steps=Buffer.alloc(data.length);
+for(let c=0,i=0;c<4;c++)for(let z=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  let d=0;
+  for(let k=0;k<8;k++)d+=(k&1^k>>1&1^k>>2?-1:1)*at(x-(k&1),y-(k>>1&1),z-(k>>2),c);
+  steps[i++]=d&255;
+}
+writeFileSync(new URL('./cells.gz',import.meta.url),gzipSync(steps,{level:9}));

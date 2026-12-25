@@ -9,7 +9,7 @@ is there to be compared with the clouds. Needs numpy and opencv.
   land.jpg    colour, 10 m a pixel
   cover.png   red: 0 water, 128 open, 255 trees. green: lamps at night
   height.dat  1024 x 1024 heights, 16 bit, in 1/100 m
-  crowns.png  close detail, 640 m across. red: tree crowns, green: grass, blue: mottle
+  crowns.webp close detail, 640 m across. red: tree crowns, green: grass, blue: mottle
 """
 import heapq, math, os, sys, time
 import cv2
@@ -279,5 +279,5 @@ for dj in (-1, 0, 1):
         d = np.hypot(x - (a + p[..., 0]) * c, y - (b + p[..., 1]) * c) / (c * (.62 + .4 * p[..., 2]))
         crowns = np.maximum(crowns, np.sqrt((1 - d * d).clip(0)) * (.6 + .4 * p[..., 2]))
 grass = noise(n, 60, 2, .6, 15); mott = noise(n, 400, 8, 1.2, 16)
-cv2.imwrite(f'{HERE}/crowns.png', (sat(np.stack([.5 + .17 * mott, .5 + .17 * grass, crowns], -1)) * 255).astype(np.uint8))
+cv2.imwrite(f'{HERE}/crowns.webp', (sat(np.stack([.5 + .17 * mott, .5 + .17 * grass, crowns], -1)) * 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 101])
 said('done')

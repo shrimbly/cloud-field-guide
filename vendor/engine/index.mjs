@@ -99,8 +99,18 @@ void main(){
   float d=side.x/thick,k=(exp(-d*d*1.4)+.13*exp(-abs(d)*.75)*smoothstep(7.,3.,abs(d)))*side.y*strength*textureLod(glowTex,gl_FragCoord.xy/resolution,0.).a;
   frag=vec4(k*vec3(.93,.95,1.),k);
 }`;
-const cellBytes=3538944;            // the size of cells.dat, unpacked
-async function source(name,arrived){
+const cellBytes=1738459;            // the size of cells.gz
+// Every renderer needs the same files, so each is fetched once.
+const files=new Map();
+function source(name,arrived){
+  if(!files.has(name)){
+    const file=read(name,arrived);
+    files.set(name,file);
+    file.catch(()=>files.delete(name));
+  }
+  return files.get(name);
+}
+async function read(name,arrived){
   let response=await fetch(new URL(name,import.meta.url));
   if(!response.ok)throw Error('Cloud Lab could not load '+name);
   if(arrived&&response.body){
@@ -109,7 +119,21 @@ async function source(name,arrived){
       come+=part.length;arrived(Math.min(1,come/cellBytes));out.enqueue(part);
     }})));
   }
-  return name.endsWith('.dat')?new Uint8Array(await response.arrayBuffer()):response.text();
+  if(!name.startsWith('cells'))return response.text();
+  return unpack(new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+}
+// The noise is stored channel by channel, each value less the one before it along
+// x, then y, then z (see noise.mjs). That halves the file, and nothing is lost.
+export function unpack(b,n=96){
+  const out=new Uint8Array(b.length),line=n,sheet=n*n,all=n*n*n;
+  for(let c=0;c<4;c++){
+    const a=b.subarray(c*all,(c+1)*all);
+    for(let i=sheet;i<all;i++)a[i]+=a[i-sheet];
+    for(let i=0;i<all;i++)if(i%sheet>=line)a[i]+=a[i-line];
+    for(let i=0;i<all;i++)if(i%line)a[i]+=a[i-1];
+    for(let i=0;i<all;i++)out[4*i+c]=a[i];
+  }
+  return out;
 }
 const shapeSize=[160,112,160],lightSize=[96,72,96];
 
@@ -121,11 +145,15 @@ function optical(v){return v.includes('opacus')?2.4:1;}
 // general: always draw with the camera pass that can do every kind. It suits small
 // pictures of many different clouds, where a pass of its own costs more than it saves.
 // arrived: told how much of the largest file has come, from 0 to 1.
-export async function createCloudRenderer(canvas,{general=false,arrived}={}){
+// first: the scene that will be drawn first, so that its camera pass can be compiled
+// while the noise is still on its way.
+export async function createCloudRenderer(canvas,{general=false,arrived,first}={}){
   const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,
     preserveDrawingBuffer:true,powerPreference:'high-performance'});
   if(!gl)throw Error('Cloud Lab needs WebGL 2. Enable graphics acceleration and reload.');
-  const [shared,bake,trace,cells,fall,spark]=await Promise.all(['volume.glsl','bake.glsl','trace.glsl','cells.dat','ice.glsl','lightning.glsl'].map(name=>source(name,name==='cells.dat'?arrived:undefined)));
+  const noise=source('cells.gz?v=1',arrived);
+  noise.catch(()=>{});              // it is waited for below
+  const [shared,bake,trace,fall,spark]=await Promise.all(['volume.glsl','bake.glsl','trace.glsl','ice.glsl','lightning.glsl'].map(name=>source(name)));
   const resources=[];
   function make(type){
     const id=gl['create'+type]();
@@ -172,27 +200,34 @@ export async function createCloudRenderer(canvas,{general=false,arrived}={}){
       }
     };
   }
-  const prepare=program(header+'#define BUILD_FIELD\n'+shared+bake,'Structure');
-  const illuminate=program(header+shared+bake,'Sunlight');
-  const integrate=program(header+shared+trace,'Cloud');
-  // A camera pass made for one kind of cloud is faster than the one that can
-  // draw them all, which fills in until it is ready.
+  // A camera pass made for one kind of cloud, without the construction views, is
+  // faster than the one that can draw everything, and quicker to compile.
   const parallel=general?null:gl.getExtension('KHR_parallel_shader_compile'), own=new Map();
-  function integrator(kind){
-    if(!parallel)return integrate;
-    if(!own.has(kind))own.set(kind,compile(header+(shared+trace).replace('uniform int kind;',`const int kind=${kind};`),'Cloud '+kind));
+  const only=(source,kind)=>source.replace('uniform int kind;',`const int kind=${kind};`).replace('uniform int quality, diagnostic;','uniform int quality;\nconst int diagnostic=0;');
+  // Starts compiling the pass of a kind. Returns it once that is done, or null.
+  function passOf(kind,wait){
+    if(!own.has(kind))own.set(kind,compile(header+only(shared+trace,kind),'Cloud '+kind));
     let pass=own.get(kind);
     if(typeof pass!=='function'){
-      if(!gl.getProgramParameter(pass.prog,parallel.COMPLETION_STATUS_KHR))return integrate;
+      if(!wait&&!gl.getProgramParameter(pass.prog,parallel.COMPLETION_STATUS_KHR))return null;
       own.set(kind,pass=link(pass));
     }
     return pass;
   }
+  let every;
+  const integrator=(kind,pass)=>parallel&&!pass?passOf(kind,true):every??=program(header+shared+trace,'Cloud');
+  // All of them start compiling at once, and the browser goes on with that while the
+  // noise arrives. Only then are they waited for.
+  const begun=[compile(header+'#define BUILD_FIELD\n'+shared+bake,'Structure'),compile(header+shared+bake,'Sunlight'),
+    compile(header+'#define SEED_ICE\n'+fall,'Ice cells'),compile(header+fall,'Falling ice'),compile(finish,'Lens')];
+  if(parallel&&first)passOf(resolve(first.cloud,first.species,marks(first)).kind);
+  const cells=await noise;
+  const [prepare,illuminate,seedIce,dropIce,finishFrame]=begun.map(link);
   // Lightning is prepared the first time a storm may have some.
   const sparks=new Map();
   let bolt,glow,strikes;
   function sparkOf(kind){
-    if(!sparks.has(kind))sparks.set(kind,compile(header+(shared+trace.slice(0,trace.lastIndexOf('void main(){'))+spark).replace('uniform int kind;',`const int kind=${kind};`),'Lightning '+kind));
+    if(!sparks.has(kind))sparks.set(kind,compile(header+only(shared+trace.slice(0,trace.lastIndexOf('void main(){'))+spark,kind),'Lightning '+kind));
     let pass=sparks.get(kind);
     if(typeof pass!=='function'){
       if(parallel&&!gl.getProgramParameter(pass.prog,parallel.COMPLETION_STATUS_KHR))return null;
@@ -200,8 +235,6 @@ export async function createCloudRenderer(canvas,{general=false,arrived}={}){
     }
     return pass;
   }
-  const seedIce=program(header+'#define SEED_ICE\n'+fall,'Ice cells'),dropIce=program(header+fall,'Falling ice');
-  const finishFrame=program(finish,'Lens');
   // While there is a flash, the lens pass that knows about it takes over.
   let finishFlash;
 
@@ -359,11 +392,11 @@ export async function createCloudRenderer(canvas,{general=false,arrived}={}){
   function warm(options={}){
     const s=scene(options), id=JSON.stringify([s.cloud,s.seed,s.species,s.varieties,s.features,s.erosion,s.density,s.elevation,s.bearing]);
     // Compiling goes on in the background, alongside the rest.
-    const pass=integrator(resolve(s.cloud,s.species,marks(s)).kind);
+    const pass=parallel&&passOf(resolve(s.cloud,s.species,marks(s)).kind);
     if(!shapeReady(s.cloud,s.seed,s))return false;
     if(pending?.id!==id)pending={id,work:build(s)};
     if(!pending.done){pending.done=pending.work.next().done;return false;}
-    return !parallel||pass!==integrate;
+    return !parallel||!!pass;
   }
   function draw(options={},camera,time=0,{quality=1,accumulate=true,history=.88,lightning=0,ground}={}){
     const s=scene(options);
@@ -401,7 +434,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived}={}){
       sequence:(sequence*.61803398875)%1,blend:Math.min(history,sequence/(sequence+1)),
       quality,roll,flow:[s.shear,s.lift,s.swirl],diagnostic:s.pass,reveal:s.reveal,cutPlane:s.slice,
       seconds:time*wind,scattering,rays,haze:haze*lamp.mist,exposure};
-    integrator(kind)(values);
+    integrator(kind,s.pass)(values);
     triangle();
     measureState={...common,cutPlane:s.slice,diagnostic:s.pass};
     if(s.pass>=5){

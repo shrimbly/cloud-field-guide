@@ -9,12 +9,13 @@ DEM), both CC BY 4.0, put together 10 m a pixel in NZTM2000 with mosaic.py there
 Needs numpy and opencv. Every map has its south-west corner first.
 
   near.jpg, far.jpg    colour: 40.96 km at 10 m a pixel, 147.456 km at 48 m
-  near-cover.png, far-cover.png    red: 0 water, 128 open, 255 trees. green: lamps
-  near.gz, far.gz      heights in 1/20 m above -10 m, each row less the one before
+  near-cover.webp, far-cover.webp  red: 0 water, 128 open, 255 trees. green: lamps
+  near.gz, far.gz      heights in 1/20 m above -10 m, packed by heights.py
 """
-import gzip, os, sys, time
+import os, sys, time
 import cv2
 import numpy as np
+from heights import pack
 F = np.float32
 SRC = sys.argv[1]; HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ground')
 W, N = 1756000, 5514000                     # of the mosaic, metres in NZTM2000
@@ -108,8 +109,7 @@ for name, (e, no, side, size, rows) in MAPS.items():
     colour += (SEA - colour) * out[..., None]; cov *= 1 - out; lit *= 1 - out
     if name == 'far': lit = (lit * 1.5).clip(0, 1)
     cv2.imwrite(f'{HERE}/{name}.jpg', colour.clip(0, 255).astype(np.uint8)[..., ::-1].copy(), [cv2.IMWRITE_JPEG_QUALITY, 86])
-    cv2.imwrite(f'{HERE}/{name}-cover.png', np.stack([np.zeros((size, size)), 255 * sat(lit), np.round(sat(cov) * 31) / 31 * 255], -1).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    q = ((high + 10) * 20).round().clip(0, 65535).astype('<u2'); d = q.copy(); d[1:] -= q[:-1]
-    raw = d.tobytes(); planes = raw[0::2] + raw[1::2]           # low bytes, then high bytes
-    with open(f'{HERE}/{name}.gz', 'wb') as f: f.write(gzip.compress(planes, 9, mtime=0))
-    said(name, 'top', round(float(high.max())), 'm', *(f'{x} {os.path.getsize(f"{HERE}/{x}") / 1e6:.1f} MB' for x in (f'{name}.jpg', f'{name}-cover.png', f'{name}.gz')))
+    cv2.imwrite(f'{HERE}/{name}-cover.webp', np.stack([np.zeros((size, size)), 255 * sat(lit), np.round(sat(cov) * 31) / 31 * 255], -1).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 101])
+    q = ((high + 10) * 20).round().clip(0, 65535).astype('<u2')
+    with open(f'{HERE}/{name}.gz', 'wb') as f: f.write(pack(q))
+    said(name, 'top', round(float(high.max())), 'm', *(f'{x} {os.path.getsize(f"{HERE}/{x}") / 1e6:.1f} MB' for x in (f'{name}.jpg', f'{name}-cover.webp', f'{name}.gz')))

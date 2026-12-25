@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync} from 'node:fs';
-import {clouds,lighting,scene,frame,direction,orbit} from '../engine/index.mjs';
+import {gunzipSync} from 'node:zlib';
+import {clouds,lighting,scene,frame,direction,orbit,unpack} from '../engine/index.mjs';
 import {grid,buildForm,scatter,generator} from '../engine/forms.mjs';
 import {iceMap,iceStyle,sourceSize} from '../engine/ice.mjs';
 import {genera,species,varieties,classify,label} from '../engine/taxonomy.mjs';
@@ -97,7 +98,7 @@ test('Guided flight hands over to independent first-person movement',()=>{
   rig.reset();near(rig.radius,distance);
 });
 test('Volume tile has four channels and a seamless 96-cube layout',()=>{
-  const bytes=readFileSync(new URL('../engine/cells.dat',import.meta.url));
+  const bytes=unpack(gunzipSync(readFileSync(new URL('../engine/cells.gz',import.meta.url))));
   assert.equal(bytes.length,4*96**3);
 });
 

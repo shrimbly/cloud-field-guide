@@ -794,7 +794,7 @@ export async function start() {
     layers = {live: [], ready: false}
     // The code is about a seventh of the wait. The rest is almost all one file.
     loadingAt(.14)
-    layers.live[0] = await createLayer(part => loadingAt(.14 + .84 * part))
+    layers.live[0] = await createLayer(part => loadingAt(.14 + .84 * part), state)
     loadLand(cleared)
     function resize() {
       const w = sky.clientWidth, h = sky.clientHeight

@@ -160,14 +160,17 @@ float before(sampler3D form,vec4 box,vec4 size,vec4 course,vec4 stand,vec4 lay,f
 vec3 airlight(vec3 rd){float y=rd.y+.047;return film(mix(zenith,horizon,exp(-9.1*sqrt(.0009+y*y))));}
 // The colour of the land along a ray, and how much of the view it fills.
 float shore=1e6;                         // how far off it is, km, once land() has found it
-vec4 land(vec3 rd,vec3 far,float open){
+// The land where a ray meets it: its colour, how much of that the air lets through, and
+// how far it stands before the clouds. False where there is none.
+bool surface(vec3 rd,float open,out vec3 paint,out vec3 clear,out float hides){
+  paint=clear=vec3(0.);hides=0.;
   float px=2.*tan(fov*.5)/resolution.y, down=-rd.y;
   // Find the surface. Steps are as long as the steepest slope allows.
   float b=dive(rd),end=meet(b,SEA),t=.06;
   bool hit=end>0.;
   if(globe.w>relief){
     t=meet(b,relief);
-    if(t<0.)return vec4(far,0.);
+    if(t<0.)return false;
   }
   if(!hit)end=1200.;
   float last=t;
@@ -187,14 +190,12 @@ vec4 land(vec3 rd,vec3 far,float open){
     // A ray that has skimmed the land for this long ends on it.
     if(i==199&&end<1200.){hit=true;end=t;}
   }
-  if(!hit)return vec4(far,0.);
+  if(!hit)return false;
   shore=end;
   // Land nearer than the cloud hides it.
   if(open<.996){
-    float hides=before(form0,box0,size0,bend0,stand0,lay0,weight.x,rd,b,end);
+    hides=before(form0,box0,size0,bend0,stand0,lay0,weight.x,rd,b,end);
     if(hides>0.)hides*=before(form1,box1,size1,bend1,stand1,lay1,weight.y,rd,b,end);
-    far=mix(far,airlight(rd),hides*(1.-open));
-    open=mix(open,1.,hides);
   }
   t=end;
   vec3 p=vec3(spot.x,alt,spot.y)+rd*t;
@@ -250,7 +251,25 @@ vec4 land(vec3 rd,vec3 far,float open){
     c=mix(c,mix(soil*light*.7,above,f)+direct*glint*cloud*(.1+f),wet);
   }
   c+=night*cover.g*vec3(1.,.62,.27)*4.;
-  return vec4(mix(far,film(c),through(b,t)*ready),open);
+  paint=film(c);clear=through(b,t)*ready;
+  return true;
+}
+// While the view rests the land does not change, only the clouds over it do. So it is
+// drawn once into a picture of two layers (keeping 1), and read from there (keeping 2).
+uniform int keeping;
+uniform highp sampler2DArray kept;
+vec4 land(vec3 rd,vec3 far,float open){
+  vec3 paint,clear;float hides;
+  if(keeping==2){
+    vec4 a=texelFetch(kept,ivec3(gl_FragCoord.xy,0),0),b=texelFetch(kept,ivec3(gl_FragCoord.xy,1),0);
+    if(b.a<0.)return vec4(far,0.);
+    paint=a.rgb;hides=a.a;clear=b.rgb;shore=b.a;
+  }else if(!surface(rd,open,paint,clear,hides))return vec4(far,0.);
+  if(open<.996){
+    far=mix(far,airlight(rd),hides*(1.-open));
+    open=mix(open,1.,hides);
+  }
+  return vec4(mix(far,paint,clear),open);
 }`
 
 const full = `#version 300 es
@@ -290,7 +309,10 @@ export function build(gl, type, src) {
 let begin, clear
 const turn = new Promise(r => begin = r), room = new Promise(r => clear = r)
 export const loadLand = after => { begin(); after.then(clear) }
-const file = name => turn.then(() => fetch(new URL('ground/' + name, import.meta.url))).then(r => { if (!r.ok) throw Error(name); return r })
+// Browsers keep the maps for a year (vercel.json), so this goes up when one of them changes.
+// tests/files.test.mjs sees to that.
+const MAPS = 1
+const file = name => turn.then(() => fetch(new URL(`ground/${name}?v=${MAPS}`, import.meta.url))).then(r => { if (!r.ok) throw Error(name); return r })
 // Phones and tablets get the maps at half size, to spare their memory and the wait.
 // scripts/make-small.py makes those.
 const small = matchMedia('(pointer: coarse)').matches
@@ -299,13 +321,20 @@ async function image(name, sized) {
   if (sized) await room
   return createImageBitmap(b, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
 }
-// Heights are stored in 1/20 m above -10 m, each row less the one before it, low bytes first.
+// Heights are stored in 1/20 m above -10 m, each row less the one before it and then each
+// column too, with the sign in the last bit, low bytes first. most: the highest.
 async function heights(name, wait) {
   const b = new Uint8Array(await new Response((await file(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   if (wait) await room
   const half = b.length / 2, n = Math.sqrt(half), h = new Uint16Array(half)
-  for (let i = 0; i < half; i++) h[i] = b[i] + (b[half + i] << 8) + (i < n ? 0 : h[i - n])
-  return {h, n}
+  let most = 0
+  for (let i = 0, step = 0; i < half; i++) {
+    const v = b[i] + (b[half + i] << 8)
+    step = (i % n ? step : 0) + (v >> 1 ^ -(v & 1))
+    h[i] = step + (i < n ? 0 : h[i - n])
+    if (h[i] > most) most = h[i]
+  }
+  return {h, n, most}
 }
 // Height above the plain and slopes, worked out on the graphics card.
 const RELIEF = `#version 300 es
@@ -326,7 +355,7 @@ export function createGround(gl, prog) {
   const at = n => gl.getUniformLocation(prog, n)
   const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
   // Without this the heights cannot be scaled down for the distance.
-  gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_midfloat')
+  gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')
   let ready = 0, since = 0, whole = 0
   const texture = (unit, target, wrap, mips) => {
     const t = gl.createTexture()
@@ -375,9 +404,9 @@ export function createGround(gl, prog) {
   }
   const slopes = gl.createProgram()
   gl.attachShader(slopes, build(gl, gl.VERTEX_SHADER, full)); gl.attachShader(slopes, build(gl, gl.FRAGMENT_SHADER, RELIEF)); gl.linkProgram(slopes)
-  const raise = (unit, side) => ({h, n}) => {
+  const raise = (unit, side) => ({h, n, most}) => {
     rows[unit === 4 ? 'near' : 'far'] = {h, n}   // for heightAt
-    for (const v of h) if (v * 5e-5 - .01 - LEVEL + .02 > relief) relief = v * 5e-5 - .01 - LEVEL + .02
+    relief = Math.max(relief, most * 5e-5 - .01 - LEVEL + .02)
     put(unit, n, level => {
       const raw = gl.createTexture(), fb = gl.createFramebuffer()
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, maps[unit].t, level)
@@ -391,17 +420,17 @@ export function createGround(gl, prog) {
       gl.activeTexture(gl.TEXTURE0 + unit)
     })
   }
-  const paint = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => gl.texSubImage2D(T, level, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b)))
-  const mark = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => gl.texSubImage2D(T, level, 0, 0, gl.RG, gl.UNSIGNED_BYTE, b)))
+  const paint = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => { gl.texSubImage2D(T, level, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b); b.close() }))
+  const mark = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => { gl.texSubImage2D(T, level, 0, 0, gl.RG, gl.UNSIGNED_BYTE, b); b.close() }))
   const appear = () => jobs.push(() => { if (!ready) { ready = 1; since = performance.now() } })
   const loaded = Promise.all([
     paint(2, 'near-first.webp'), mark(3, 'near-cover-first.webp'), paint(10, 'far-first.webp'), mark(11, 'far-cover-first.webp'), paint(5, 'crowns-first.webp'),
     heights('near-first.gz').then(raise(4, NEAR.side)), heights('far-first.gz').then(raise(12, FAR.side))
   ]).then(appear, () => {}).then(() => Promise.all([
     // The nearest land is the most of the view, so it goes first.
-    paint(2, 'near.jpg', true), heights('near.gz', true).then(raise(4, NEAR.side)), mark(3, 'near-cover.png', true)
+    paint(2, 'near.jpg', true), heights('near.gz', true).then(raise(4, NEAR.side)), mark(3, 'near-cover.webp', true)
   ])).then(() => Promise.all([
-    paint(10, 'far.jpg', true), mark(11, 'far-cover.png', true), paint(5, 'crowns.png'), heights('far.gz', true).then(raise(12, FAR.side))
+    paint(10, 'far.jpg', true), mark(11, 'far-cover.webp', true), paint(5, 'crowns.webp'), heights('far.gz', true).then(raise(12, FAR.side))
   ])).then(() => { appear(); jobs.push(() => { whole = performance.now() }) })
   loaded.catch(e => console.warn('The ground could not be loaded.', e))
 

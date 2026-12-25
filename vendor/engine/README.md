@@ -146,4 +146,4 @@ The anvil of cumulonimbus capillatus is ice too, but thick, so it stays in the v
 
 These are real-time approximations. The light cache follows advected geometry and resolves fine motion in the camera pass. A dense core can still become opaque. Wide layers use mirrored tiles with distant haze. The same seed reproduces the same form, with small pixel differences possible across GPU drivers.
 
-The optional Node script `node engine/noise.mjs` regenerates `cells.dat` locally.
+The optional Node script `node engine/noise.mjs` regenerates `cells.gz` locally.

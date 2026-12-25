@@ -33,6 +33,9 @@ const PATCHES = [
     float veil=1.;
     if(blanket()){
       vec3 raw=eye+(t+jitter*ds)*rd;
+      // Only near an edge or a front, where there is one. The noise that frays them
+      // reaches less than 20 km, and at rest a layer has neither.
+      if(torn>0.&&raw.z-cut.x<20.||cut.z!=0.&&(raw.x-cut.y)*sign(cut.z)<20.){
       float rag=15.*(noise3(raw*.043).r-.5)+(kind==8?1.5:7.)*(noise3(raw*.15).g-.5);
       float inside=raw.z-cut.x+rag;
       float past=cut.z==0.?1e3:(raw.x-cut.y)*sign(cut.z)+rag,gone=abs(cut.z);
@@ -41,14 +44,17 @@ const PATCHES = [
         float streak=5.*(noise3(raw*vec3(.05,.3,.55)).r-.5);
         veil=mix(1.,smoothstep(-2.,9.,inside+streak),torn)*mix(1.,smoothstep(-2.,9.,past+streak),gone);
       }else d-=.75*max(torn*(1.-smoothstep(0.,7.,inside)),gone*(1.-smoothstep(0.,7.,past)));
+      }
     }else{
       // A cloud too long to leave the view evaporates instead.
       d-=cut.z;
       vec2 wall=abs(coord(p).xz-.5);
-      d-=.8*smoothstep(.41,.5,max(wall.x,wall.y)+.12*(.5*(noise3(p*.21).r-.5)+.3*(noise3(p*.63).g-.5)));
+      // The noise moves this by .048 at most.
+      if(max(wall.x,wall.y)>.36)d-=.8*smoothstep(.41,.5,max(wall.x,wall.y)+.12*(.5*(noise3(p*.21).r-.5)+.3*(noise3(p*.63).g-.5)));
     }`],
   // Falling ice (cirrus, virga) thins out in streaks towards the edge.
   ['float extent(vec3 p){return 1.;}', `float extent(vec3 p){
+    if(torn<=0.&&cut.z==0.)return 1.;
     float rag=15.*(noise3(p*.043).r-.5)+4.*(noise3(p*.15).g-.5);
     float inside=p.z-cut.x+rag;
     float past=cut.z==0.?1e3:(p.x-cut.y)*sign(cut.z)+rag,streak=5.*(noise3(p*vec3(.05,.3,.55)).r-.5);
@@ -60,7 +66,7 @@ const PATCHES = [
   ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(cut.z)),abs(cut.z));`],
   ['float k=mask(d);\n    if(k>.0002)', 'float k=mask(d)*veil*veil;\n    if(k>.0002)']
 ]
-export async function createLayer(arrived) {
+export async function createLayer(arrived, first) {
   const canvas = Object.assign(document.createElement('canvas'), {width: 16, height: 16})
   const layer = {canvas, cut: [-1e4, 0, 0, 100], slab: [-1e3, 1e3], torn: 0, height: 0}   // torn: how far the edge has formed
   const gl = canvas.getContext('webgl2', {alpha: true, premultipliedAlpha: false, depth: false, antialias: false,
@@ -83,7 +89,7 @@ export async function createLayer(arrived) {
       gl.uniform2f(rim, Math.max(.047, dip), Math.max(9.1, dip * 6371 / 39))
     }
   }
-  layer.engine = await createCloudRenderer(canvas, {arrived})
+  layer.engine = await createCloudRenderer(canvas, {arrived, first})
   return layer
 }
 
@@ -96,13 +102,26 @@ uniform vec2 alone;      // up to 1 as that one has the view to itself
 uniform float dissolve;  // above zero: a plain fade from a to b
 uniform vec2 resolution,angles,spot;
 uniform float fov,alt;
-out vec4 frag;
+layout(location=0) out vec4 frag;
+layout(location=1) out vec4 more; // only used to keep the land
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 ${GROUND}
 ${PLANES}
 void main(){
+  vec2 uv=(2.*gl_FragCoord.xy-resolution)/resolution.y;
+  vec3 front=vec3(sin(angles.x),0.,cos(angles.x)),right=vec3(front.z,0.,-front.x);
+  vec3 up=vec3(0,1,0)*cos(angles.y)-front*sin(angles.y);
+  vec3 rd=normalize(front*cos(angles.y)+vec3(0,1,0)*sin(angles.y)+tan(fov*.5)*(uv.x*right+uv.y*up));
+  // Hills can stand a little above the level of the eye.
+  bool low=rd.y<(globe.w<relief?.12:0.);
+  if(keeping==1){
+    vec3 paint,clear;float hides;
+    bool found=low&&surface(rd,0.,paint,clear,hides);
+    frag=found?vec4(paint,hides):vec4(0.);more=found?vec4(clear,shore):vec4(0.,0.,0.,-1.);
+    return;
+  }
   vec2 st=gl_FragCoord.xy/resolution;
   vec4 a=texture(a0,st),b=texture(b0,st),c;
   if(dissolve>0.)c=mix(a,b,dissolve);
@@ -115,18 +134,13 @@ void main(){
     c=vec4(mix(a.rgb,b.rgb,near/(near+far)),a.a*b.a);
     c=mix(c,a,max(alone.x*b.a,fades.x));c=mix(c,b,max(alone.y,fades.y));
   }
-  vec2 uv=(2.*gl_FragCoord.xy-resolution)/resolution.y;
-  vec3 front=vec3(sin(angles.x),0.,cos(angles.x)),right=vec3(front.z,0.,-front.x);
-  vec3 up=vec3(0,1,0)*cos(angles.y)-front*sin(angles.y);
-  vec3 rd=normalize(front*cos(angles.y)+vec3(0,1,0)*sin(angles.y)+tan(fov*.5)*(uv.x*right+uv.y*up));
   float open=c.a;
-  // Hills can stand a little above the level of the eye.
-  if((c.a>.004||bare<.5)&&rd.y<(globe.w<relief?.12:0.)){
+  if((c.a>.004||bare<.5)&&low){
     vec4 g=land(rd,c.rgb,c.a);
     c.rgb=mix(c.rgb,g.rgb,g.a);
   }
   c.rgb=planes(rd,c.rgb,open,shore,2.*tan(fov*.5)/resolution.y);
-  frag=vec4(c.rgb,1);
+  frag=vec4(c.rgb,1);more=vec4(0.);
 }`
 
 export function createStage(canvas) {
@@ -152,7 +166,39 @@ export function createStage(canvas) {
   })
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   const ground = createGround(gl, prog), planes = createPlanes(gl, prog)
-  const U = Object.fromEntries(['use', 'alone', 'fades', 'dissolve', 'resolution', 'angles', 'spot', 'direct', 'skylight', 'fov', 'alt'].map(n => [n, at(n)]))
+  const U = Object.fromEntries(['use', 'alone', 'fades', 'dissolve', 'resolution', 'angles', 'spot', 'direct', 'skylight', 'fov', 'alt', 'keeping'].map(n => [n, at(n)]))
+  // The land as it was drawn for one view (see `kept` in ground.mjs), on unit 14.
+  const A = gl.TEXTURE_2D_ARRAY, spare = gl.createTexture(), LAND = gl.TEXTURE14
+  gl.activeTexture(LAND); gl.bindTexture(A, spare)
+  gl.texStorage3D(A, 1, gl.RGBA8, 1, 1, 1); gl.uniform1i(at('kept'), 14)
+  let kept = null, can = !!(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')), before = '', times = 0
+  // Tells the shader whether to draw the land or to read it. A view is kept once it has
+  // been asked for a few times in a row, so while the camera moves this costs nothing.
+  function keepLand(view) {
+    const {width: w, height: h} = canvas, still = (times = view === before ? times + 1 : 0) > 2
+    before = view
+    if (!can || !still || !ground.settled) return gl.uniform1i(U.keeping, 0)
+    if (kept?.view !== view) {
+      gl.activeTexture(LAND)
+      if (kept?.w !== w || kept?.h !== h) {
+        if (kept) { gl.deleteTexture(kept.tex); gl.deleteFramebuffer(kept.fb) }
+        kept = {w, h, tex: gl.createTexture(), fb: gl.createFramebuffer()}
+        gl.bindTexture(A, kept.tex); gl.texStorage3D(A, 1, gl.RGBA16F, w, h, 2)
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(A, k, gl.NEAREST)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, kept.fb)
+        for (const i of [0, 1]) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, kept.tex, 0, i)
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+        can = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+      }
+      // A texture cannot be read while it is drawn on.
+      gl.bindTexture(A, spare); gl.bindFramebuffer(gl.FRAMEBUFFER, kept.fb)
+      if (can) { gl.uniform1i(U.keeping, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); kept.view = view }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      if (!can) return gl.uniform1i(U.keeping, 0)
+      gl.bindTexture(A, kept.tex)
+    }
+    gl.uniform1i(U.keeping, 2)
+  }
   // layers: the canvas behind and the one in front, null when unused.
   // under: the clouds over the ground, for their shadows.
   const show = (layers, dissolve, cam, lamp, sun, under, alone = [0, 0], fades = [0, 0]) => {
@@ -174,6 +220,7 @@ export function createStage(canvas) {
     gl.uniform3fv(U.skylight, lamp.sky)
     gl.uniform1f(U.fov, cam.fov * Math.PI / 180)
     gl.uniform1f(U.alt, Math.max(.05, cam.eye[1]))
+    keepLand(JSON.stringify([cam.eye, cam.yaw, cam.pitch, cam.fov, cam.centre, cam.place, canvas.width, canvas.height, lamp, sun, under]))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
   }
