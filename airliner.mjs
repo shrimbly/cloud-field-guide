@@ -24,6 +24,8 @@ export function bodyAt(d) {
 const FRONT = [[0, 12.7], [2.9, 10.8], [26.6, -5.6], [28.6, -8.1], [30.05, -10.9]], CHORD = [[0, 14.2], [2.9, 12.6], [10, 7.9], [26.6, 2.5], [28.6, 1.7], [30.05, .45]]
 export const wingHeight = x => -1.75 + .05 * Math.max(0, x - 2.9) + .0034 * Math.max(0, x - 2.9) ** 2
 const ENGINE = {x: 9.9, y: -3.35}
+// The front edge of the fin: [height, z] at its foot and its top.
+const RAKE = [[1.6, -18.9], [11.6, -28.5]]
 export const PART = {body: 0, fin: 1, wing: 2, cowl: 3, dark: 4, metal: 5, tail: 6}
 
 function mesh() {
@@ -55,7 +57,7 @@ function mesh() {
   })
   for (const side of [-1, 1]) {
     blade(48, PART.wing, s => { const x = 30.05 * (1 - (1 - s) ** 1.25); return {front: [side * x, wingHeight(x), along(FRONT, x)], chord: along(CHORD, x), thick: mix(.13, .09, s), side: [0, 1, 0]} })
-    blade(12, PART.tail, s => ({front: [side * (.6 + 9.3 * s), 1.35 + .95 * s, mix(-20.9, -27.6, s) - (s > .96 ? 8 * (s - .96) : 0)], chord: mix(6.6, 2, s) - (s > .96 ? 8 * (s - .96) : 0), thick: .1, side: [0, 1, 0]}))
+    blade(12, PART.tail, s => ({front: [side * (.6 + 9.3 * s), 1.35 + .95 * s, mix(-22.6, -28.9, s) - (s > .96 ? 8 * (s - .96) : 0)], chord: mix(6.2, 2.3, s) - (s > .96 ? 8 * (s - .96) : 0), thick: .1, side: [0, 1, 0]}))
     // Engines: the cowl with its lip, the dark inside with the fan, and the core behind.
     const ring = (part, n, list) => patch(n, 40, part, (u, v) => { const [z, r] = [0, 1].map(k => along(list.map((p, i) => [i / (list.length - 1), p[k]]), u)), a = v * turn; return [side * ENGINE.x + r * Math.sin(a), ENGINE.y + r * Math.cos(a), z] })
     ring(PART.metal, 6, [[11.5, 1.42], [11.85, 1.5], [11.95, 1.58], [11.85, 1.67], [11.55, 1.75]])
@@ -63,11 +65,11 @@ function mesh() {
     ring(PART.dark, 4, [[11.5, 1.42], [10.4, 1.38], [10.35, .35]])
     ring(PART.cowl, 4, [[10.35, .42], [10.7, .3], [10.95, .14], [11, .001]])
     ring(PART.dark, 3, [[5.8, 1.45], [6.4, 1.35], [6.5, .9]])
-    ring(PART.metal, 6, [[6.5, 1.02], [5.6, .9], [4.8, .68], [4.8, .45], [3.7, .02]])
+    ring(PART.dark, 6, [[6.5, 1.02], [5.6, .9], [4.8, .68], [4.8, .45], [3.7, .02]])
     // The pylon.
     patch(8, 12, PART.cowl, (u, v) => { const a = v * turn, z = mix(10, 1.8, u); return [side * ENGINE.x + .24 * Math.sin(a) * Math.sin(Math.PI * Math.min(1, u + .12)), mix(ENGINE.y + mix(1.8, 1.55, u), wingHeight(9.9) + (z > 6 ? -.35 - .1 * (z - 6) : -.15), .5 + .5 * Math.cos(a)), z] })
   }
-  blade(20, PART.fin, s => ({front: [0, mix(2.1, 11.6, s), mix(-16.6, -26.3, s) - (s > .95 ? 14 * (s - .95) : 0)], chord: mix(9.8, 3.9, s) - (s > .95 ? 14 * (s - .95) : 0), thick: .1, side: [1, 0, 0]}))
+  blade(20, PART.fin, s => ({front: [0, mix(RAKE[0][0], RAKE[1][0], s), mix(RAKE[0][1], RAKE[1][1], s) - (s > .95 ? 14 * (s - .95) : 0)], chord: mix(8.6, 2.6, s) - (s > .95 ? 14 * (s - .95) : 0), thick: .1, side: [1, 0, 0]}))
   return {at: new Float32Array(at), faces: new Uint16Array(faces)}
 }
 
@@ -76,16 +78,19 @@ function mesh() {
 // the fin below, both as seen from the side.
 const PX = 48, W = 3072, ROW = 312, HIGH = 1152, FIN = {z: -31.5, y: 1.5, wide: 16, high: 10.5}
 export const SHEET = {PX, W, ROW, HIGH, FIN}
-// Capitals from plain strokes, in a box 1 high: [width, strokes].
+// Capitals in a box 1 high, each [width, thick strokes, thin strokes], as the name has them.
 const LETTERS = {
-  A: [.86, 'M0 0L.43 1L.86 0M.16 .3L.7 .3'], I: [.1, 'M.05 0L.05 1'], R: [.68, 'M.05 0L.05 1L.36 1C.7 1 .7 .46 .36 .46L.05 .46M.34 .46L.68 0'],
-  N: [.76, 'M.05 0L.05 1L.71 0L.71 1'], E: [.56, 'M.56 0L.05 0L.05 1L.56 1M.05 .52L.5 .52'], W: [1.16, 'M0 1L.3 0L.58 .92L.86 0L1.16 1'],
-  Z: [.68, 'M.02 1L.64 1L.03 0L.68 0'], L: [.52, 'M.05 1L.05 0L.52 0'], D: [.76, 'M.05 0L.05 1L.3 1C.9 1 .9 0 .3 0Z'], ' ': [.42, '']
+  A: [.98, 'M.5 .97L.86 0', 'M.03 0L.46 1M.17 .3L.74 .3'], I: [.2, 'M.1 0L.1 1', ''], R: [.76, 'M.1 0L.1 1M.36 .48L.72 0', 'M.1 .95L.36 .95C.72 .95 .72 .5 .36 .5L.1 .5'],
+  N: [.92, 'M.1 .98L.82 .02', 'M.06 0L.06 1M.86 0L.86 1'], E: [.64, 'M.1 0L.1 1', 'M.1 .95L.62 .95M.1 .52L.56 .52M.1 .05L.62 .05'], W: [1.3, 'M.08 1L.38 0M.66 1L.94 0', 'M.36 0L.66 1M.94 0L1.26 1'],
+  Z: [.8, 'M.7 .97L.1 .03', 'M.06 .95L.74 .95M.04 .05L.78 .05'], L: [.6, 'M.1 0L.1 1', 'M.1 .05L.6 .05'], D: [.88, 'M.1 0L.1 1', 'M.1 .95L.3 .95C1 .95 1 .05 .3 .05L.1 .05'], ' ': [.3, '']
 }
-function write(c, text, x, y, high, weight) {
-  c.lineWidth = weight; c.lineJoin = 'miter'; c.miterLimit = 3; c.lineCap = 'butt'
-  for (const l of text) { const [wide, d] = LETTERS[l], path = new Path2D(); path.addPath(new Path2D(d), new DOMMatrix([high, 0, 0, high, x, y])); c.stroke(path); x += (wide + .24) * high }
-  return x
+function write(c, text, x, y, high) {
+  c.lineJoin = 'miter'; c.miterLimit = 3; c.lineCap = 'butt'
+  for (const l of text) {
+    const [wide, ...pens] = LETTERS[l]
+    pens.forEach((d, i) => { const path = new Path2D(); path.addPath(new Path2D(d), new DOMMatrix([high, 0, 0, high, x, y])); c.lineWidth = high * [.2, .1][i]; c.stroke(path) })
+    x += (wide + .13) * high
+  }
 }
 const BLACK = '#08090a', WHITE = '#f4f5f5'
 export function paint() {
@@ -98,7 +103,7 @@ export function paint() {
     body(c)
     // The name reads from left to right on both sides.
     c.save(); c.strokeStyle = BLACK
-    if (side) write(c, 'AIR NEW ZEALAND', 4.3, 1.12, 1.25, .2); else { c.scale(-1, 1); write(c, 'AIR NEW ZEALAND', -21.6, 1.12, 1.25, .2) }
+    if (side) write(c, 'AIR NEW ZEALAND', 4.6, 1.05, 1.24); else { c.scale(-1, 1); write(c, 'AIR NEW ZEALAND', -22.4, 1.05, 1.24) }
     c.restore(); c.restore()
   }
   c.save(); c.beginPath(); c.rect(0, 2 * ROW, FIN.wide * PX, FIN.high * PX); c.clip()
@@ -106,40 +111,68 @@ export function paint() {
   c.restore()
   return canvas
 }
-// Where the black begins on the body, and the fern that runs up along it.
-const STEM = [[-6.5, -3.1], [-13, -2.6], [-17.5, .2], [-20, 3.4]]
-const curve = k => { const j = 1 - k, w = [j ** 3, 3 * j * j * k, 3 * j * k * k, k ** 3]; return [0, 1].map(a => STEM.reduce((s, p, i) => s + p[a] * w[i], 0)) }
-function body(c) {
-  c.fillStyle = BLACK; c.beginPath(); c.moveTo(...STEM[0]); c.bezierCurveTo(...STEM[1], ...STEM[2], ...STEM[3]); c.lineTo(-33, 3.4); c.lineTo(-33, -3.4); c.lineTo(-6.5, -3.4); c.fill()
-  // Leaves on both sides of the stem: black ones out over the white, white ones into the black.
-  const n = 26
-  for (let i = 1; i < n; i++) for (const way of [1, -1]) {
-    const k = i / n, [z, y] = curve(k), [p, q] = curve(k + .01), a = Math.atan2(q - y, p - z) + way * -.72, long = (way > 0 ? 2.5 : 4.2) * Math.sin(Math.PI * Math.min(1, .16 + .84 * k)) ** .7, wide = .19
-    const tip = [z + Math.cos(a) * long, y + Math.sin(a) * long], [nx, ny] = [-Math.sin(a) * wide, Math.cos(a) * wide], m = [z + Math.cos(a) * long * .45, y + Math.sin(a) * long * .45]
-    c.fillStyle = way > 0 ? BLACK : WHITE
-    c.beginPath(); c.moveTo(z, y); c.quadraticCurveTo(m[0] + nx * 1.5, m[1] + ny * 1.5, ...tip); c.quadraticCurveTo(m[0] - nx * 1.5, m[1] - ny * 1.5, z, y); c.fill()
+// The marks, measured from a photo of the real plane: [z, height above the middle], as it
+// shows from the side and LEAN radians below. LEAVES: both ends of the foot, and the tip.
+const LEAN = .3
+const EDGE = [[-12.49, 3.06], [-9.4, 1.52], [-6.32, -0.41], [-3.08, -1.87]]
+const STEM = [[-10.05, -2.91], [-11.68, -1.65], [-13.46, -0.67], [-15.41, 0.12], [-17.35, 0.73], [-19.14, 1.3], [-20.6, 1.78], [-22.06, 2.53], [-22.79, 3.23], [-23.03, 3.52], [-23.06, 3.24], [-22.62, 2.69], [-21.97, 2.12], [-20.6, 1.5], [-18.49, 0.67], [-17.03, 0.2], [-15.89, -0.1], [-14.76, -0.62], [-13.3, -1.41], [-12.32, -2.35], [-11.19, -2.95]]
+const ARCH = [[-11.72, -1.65], [-11.77, 0.63], [-12.03, 2.34], [-12.81, 2.66], [-14.43, 2.94], [-16.05, 2.97], [-17.68, 2.86], [-19.3, 2.69], [-20.6, 2.67], [-21.73, 2.84], [-22.54, 3.37], [-23.19, 4.18], [-23.42, 4.48], [-23.48, 3.78], [-23.19, 3.12], [-22.9, 3.43]]
+const SPIKES = [[-11.72, -1.65], [-13.14, -0.85], [-14.56, -0.1], [-15.86, 0.37], [-17.06, 0.72], [-17.92, 0.97], [-18.78, 1.25], [-19.54, 1.49], [-20.3, 1.73], [-20.92, 1.97], [-21.49, 2.24], [-22.02, 2.56], [-22.51, 2.96], [-22.9, 3.43]]
+const TOPS = [[-12.49, 2.12], [-14.11, 2.56], [-15.49, 2.72], [-16.62, 2.68], [-17.56, 2.61], [-18.36, 2.53], [-19.17, 2.47], [-19.95, 2.48], [-20.68, 2.53], [-21.2, 2.6], [-21.76, 2.78], [-22.3, 3.16], [-22.74, 3.54]]
+const LEAVES = [[-12.24, -2.4, -13.46, -1.34, -13.82, -3.04], [-13.7, -1.23, -14.89, -0.59, -15.08, -2.98], [-15.16, -0.44, -16.05, -0.11, -16.62, -2.66], [-16.51, 0.01, -17.22, 0.24, -17.76, -1.84], [-17.45, 0.32, -18.26, 0.6, -18.68, -1.23], [-18.46, 0.67, -19.1, 0.87, -19.49, -0.71], [-19.3, 0.91, -19.88, 1.15, -20.39, -0.13], [-20.03, 1.22, -20.53, 1.44, -21.12, 0.35], [-20.6, 1.5, -21.21, 1.74, -21.76, 0.83], [-21.31, 1.77, -21.81, 2.02, -22.38, 1.27], [-21.83, 2.05, -22.25, 2.3, -22.87, 1.69], [-22.28, 2.33, -22.61, 2.61, -23.24, 2.15], [-22.61, 2.61, -22.82, 2.84, -23.32, 2.48], [-22.79, 2.83, -22.96, 3.08, -23.35, 2.76]]
+// The koru in two halves, each a straight bar and a frond of curves, three spots to a curve.
+const KORU = [
+  [[-24.73, 6.11], [-25.3, 6.92], [-25.95, 8.04], [-26.52, 8.39], [-27, 8.74], [-28.09, 8.71], [-28.41, 8.16], [-28.74, 7.57], [-28.46, 6.94], [-27.86, 6.88], [-27.41, 6.86], [-27.17, 7.12], [-27.23, 7.5], [-27.29, 7.81], [-27.65, 7.88], [-27.93, 7.53], [-28.14, 7.82], [-27.9, 8.18], [-27.49, 8.16], [-27, 8.14], [-26.68, 7.75], [-26.44, 7.41], [-25.79, 6.6], [-29, 6.51], [-28.79, 6]],
+  [[-24.65, 5.87], [-28.71, 5.77], [-28.5, 5.27], [-25.46, 5.37], [-25.59, 4.7], [-25.87, 4.06], [-26.31, 3.9], [-26.68, 3.81], [-26.92, 4.11], [-26.81, 4.35], [-26.6, 4.14], [-26.19, 4.24], [-26.14, 4.59], [-26.14, 4.97], [-26.68, 5.11], [-27, 4.93], [-27.38, 4.7], [-27.44, 4.05], [-27.12, 3.71], [-26.68, 3.29], [-26.03, 3.39], [-25.71, 3.81], [-25.22, 4.43], [-24.98, 5.15], [-24.65, 5.87]]
+]
+// From what the photo shows to the height on the plane: round the body, or straight up the fin.
+const onBody = ([z, h]) => { const {top, foot} = bodyAt(NOSE - z), mid = (top + foot) / 2, r = (top - foot) / 2; return [z, mid + r * Math.sin(Math.max(-Math.PI / 2, Math.asin(clamp((h - mid) / r, -1, 1)) - LEAN))] }
+const onFin = ([z, h]) => [z, h / Math.cos(LEAN)]
+// A smooth line on through the spots.
+const thread = (c, spots) => spots.slice(1).forEach((b, i) => { const a = spots[i], o = spots[i - 1] ?? a, d = spots[i + 2] ?? b; c.bezierCurveTo(a[0] + (b[0] - o[0]) / 6, a[1] + (b[1] - o[1]) / 6, b[0] - (d[0] - a[0]) / 6, b[1] - (d[1] - a[1]) / 6, ...b) })
+// The silver fern: a bent stem, a row of leaves under it, and over it the gaps between the leaves.
+function fern(c, on) {
+  c.fillStyle = WHITE
+  const stem = STEM.map(on)
+  c.beginPath(); c.moveTo(...stem[0]); thread(c, stem.slice(0, 10)); thread(c, stem.slice(9)); c.fill()
+  for (const [a, b, p, q, x, y] of LEAVES) {
+    const [from, to, tip, near, far] = [[a, b + .14], [p, q + .14], [x, y], [a + (x - a) * .1, b + (y - b) * .55], [p + (x - p) * 1.15, q + (y - q) * .55]].map(on)
+    c.beginPath(); c.moveTo(...from); c.quadraticCurveTo(...near, ...tip); c.quadraticCurveTo(...far, ...to); c.fill()
   }
+  c.beginPath(); c.moveTo(...on(ARCH[0])); thread(c, ARCH.slice(0, 13).map(on)); thread(c, ARCH.slice(12).map(on))
+  for (let i = TOPS.length - 1; i >= 0; i--) {
+    const [a, b] = [SPIKES[i], SPIKES[i + 1]], top = TOPS[i], gap = b[0] - a[0], low = (a[1] + b[1]) / 2, y = low + (top[1] - low) * .75
+    c.lineTo(...on([b[0] - .1 * gap, b[1]]))
+    c.quadraticCurveTo(...on([b[0] + .16 * gap, y]), ...on(top)); c.quadraticCurveTo(...on([a[0] + .08 * gap, y]), ...on([a[0] + .1 * gap, a[1]]))
+  }
+  c.fill()
+}
+function body(c) {
+  const edge = EDGE.map(onBody)
+  c.fillStyle = BLACK; c.beginPath(); c.moveTo(edge[0][0] - .6, 3.4); c.lineTo(...edge[0]); thread(c, edge); c.lineTo(-1.2, -3.4); c.lineTo(-33, -3.4); c.lineTo(-33, 3.4); c.fill()
+  fern(c, onBody)
+  // The bare metal of the tail cone.
+  c.fillStyle = '#8d8a86'; c.fillRect(-33, -4, 3.1, 8)
   // Doors, and the windows of the flight deck.
   c.strokeStyle = '#a9aeb2'; c.lineWidth = .035
-  for (const z of [23.6, 11.9, -8.2, -20.4]) { c.beginPath(); c.roundRect(z - .55, -.75, 1.1, 2.05, .2); c.stroke() }
+  for (const z of [24.4, 11.9, -5.9, -19.8]) { c.beginPath(); c.roundRect(z - .55, -.75, 1.1, 2.05, .2); c.stroke() }
   c.fillStyle = '#0b0d10'
   c.beginPath(); c.moveTo(30.05, .62); c.lineTo(29.0, 1.52); c.lineTo(28.55, 1.6); c.lineTo(28.5, .72); c.lineTo(29.2, .6); c.fill()
   c.beginPath(); c.moveTo(28.38, 1.6); c.lineTo(27.5, 1.62); c.quadraticCurveTo(26.75, 1.45, 26.6, 1.0); c.lineTo(28.33, .74); c.fill()
 }
 function fin(c) {
   c.fillStyle = BLACK; c.fillRect(-40, 0, 60, 20)
-  koru(c, -24.4, 6.6, 2.35)
+  fern(c, onFin)
+  // The bare front edge.
+  c.fillStyle = '#9a9da0'; c.beginPath(); [0, 1].forEach(k => [0, 1].forEach(i => { const j = i ^ k, [y, z] = RAKE[j]; c.lineTo(z - .34 * k, y) })); c.fill()
+  c.fillStyle = WHITE
+  KORU.forEach((mark, i) => {
+    const m = mark.map(onFin), bends = [[1, 22], [4, 25]][i]
+    c.beginPath(); c.moveTo(...m[0])
+    for (let j = 1; j < m.length;) if (j >= bends[0] && j < bends[1]) { c.bezierCurveTo(...m[j], ...m[j + 1], ...m[j + 2]); j += 3 } else c.lineTo(...m[j++])
+    c.fill()
+  })
 }
-// The koru: an unfurling frond, a spiral that thickens to a round end.
-function koru(c, z, y, r) {
-  c.save(); c.translate(z, y); c.scale(r, r); c.fillStyle = WHITE; c.strokeStyle = WHITE; c.lineCap = 'round'
-  for (let i = 0; i < 90; i++) {
-    const k = i / 90, a = .5 + k * 7.6, s = 1 - .78 * k, b = .5 + (k + 1 / 90) * 7.6, u = 1 - .78 * (k + 1 / 90)
-    c.lineWidth = .3 - .1 * k; c.beginPath(); c.moveTo(Math.cos(a) * s, Math.sin(a) * s); c.lineTo(Math.cos(b) * u, Math.sin(b) * u); c.stroke()
-  }
-  c.beginPath(); c.arc(-.05, .08, .26, 0, 7); c.fill(); c.restore()
-}
-
 // ---- Drawing -----------------------------------------------------------------------
 const VERTEX = `#version 300 es
 layout(location=0) in vec3 at;layout(location=1) in vec3 normal;layout(location=2) in float part;
@@ -172,12 +205,12 @@ void main(){
     paint=linear(texture(paintTex,uv).rgb);
     // Windows, .61 m apart, but not where the doors and the wing box are.
     float cell=(fract(p.z/.61)-.5)*.61;
-    vec2 d=abs(vec2(cell,p.y-.42))-vec2(.07,.15);
+    vec2 d=abs(vec2(cell,p.y-.6))-vec2(.07,.15);
     float hole=inside(length(max(d,0.))-.075),row=step(-21.5,p.z)*step(p.z,24.6)*step(1.5,abs(p.x));
-    for(int i=0;i<4;i++)row*=step(.85,abs(p.z-vec4(23.6,11.9,-8.2,-20.4)[i]));
+    for(int i=0;i<4;i++)row*=step(.85,abs(p.z-vec4(24.4,11.9,-5.9,-19.8)[i]));
     // Too small to tell apart, they are a faint line.
     float fine=smoothstep(.5,.15,fwidth(p.z));
-    hole=mix(.32*inside(abs(p.y-.42)-.22),hole,fine)*row;
+    hole=mix(.32*inside(abs(p.y-.6)-.22),hole,fine)*row;
     paint=mix(paint,vec3(.012,.014,.018),hole);glow=hole*step(.32,fract(sin(floor(p.z/.61)*12.9+step(0.,p.x)*7.)*437.5));
   }else if(kind==${PART.fin}){
     vec2 uv=vec2((p.z-(${FIN.z}))*${PX}.,${2 * ROW}.+(${(FIN.y + FIN.high).toFixed(1)}-p.y)*${PX}.)/vec2(${W}.,${HIGH}.);
@@ -191,7 +224,7 @@ void main(){
     float a=atan(p.y+${-ENGINE.y},abs(p.x)-${ENGINE.x});
     paint=vec3(.03)*(1.+.6*sin(a*18.));gloss=.2;
   }else if(kind==${PART.metal}){paint=vec3(.55,.55,.56);gloss=3.;}
-  else if(kind==${PART.tail})paint=vec3(.74);
+  else if(kind==${PART.tail})paint=vec3(.6);
   else paint=vec3(.8);
   float face=max(0.,dot(m,sun));
   // The wings shade what is under them, and the body shades itself.
