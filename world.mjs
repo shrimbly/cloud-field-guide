@@ -79,6 +79,27 @@ export function outline({cloud, seed, species, varieties = [], features}) {
 // A feature can bring a view of its own, close up on the part it is about. A
 // pileus sits on the very top of its cloud, so that one is shown whole.
 const closeUp = s => marks(s).some(v => { if (v === 'pileus') return false; const f = clouds[s.cloud].variants?.forms?.[`${s.species ?? ''}+${v}`]; return f && ['focus', 'distance', 'gaze'].some(k => k in f) })
+// Views the app gives an example of its own. `tall` is for a screen that is taller than
+// wide, where the engine would stand far back to fit the whole cloud in: it goes up to the
+// part instead, so that `across` km of the scene fill the width, with `focus` in the middle.
+const VIEWS = {
+  incus: {tall: {focus: [-3.1, 8.2, 0], across: 21, gaze: .16}},
+  mamma: {tall: {focus: [-4.9, 7.3, -1], across: 10.5, gaze: .3}},
+  arcus: {wide: {focus: [1.4, 2.3, 0], distance: 16, pitch: .09, gaze: .09}, tall: {focus: [-.8, 1.5, -4], across: 11.5, gaze: .06}},
+  praecipitatio: {wide: {focus: [2.6, 2, 0], distance: 17, pitch: .08, gaze: .08}, tall: {focus: [2.4, .6, 0], across: 13, gaze: .05}},
+  pannus: {tall: {focus: [4.8, .1, -2], across: 8.5, gaze: .05}},
+  murus: {tall: {focus: [6.2, .1, -1.2], across: 8.5, gaze: .06}},
+  cauda: {tall: {focus: [4.4, -.1, -1], across: 9.5, gaze: .05}},
+  tuba: {tall: {focus: [6, .1, -2], across: 6.5, gaze: .06}},
+  flumen: {tall: {focus: [9.4, 1.2, -3], across: 14, gaze: .07}},
+  pileus: {tall: {focus: [.4, 7.2, 0], across: 7, gaze: .2}},
+  fluctus: {tall: {focus: [0, 1.3, 0], across: 9, gaze: .05}},
+  asperitas: {tall: {gaze: .3}}
+}
+// Two examples that are the same cloud differ in their pictures by this.
+export const ownView = s => VIEWS[s.example]?.wide
+// How a cloud is looked at: as the engine has it, or as its example asks.
+export const lookOf = (s, aspect) => ({...resolve(s.cloud, s.species, marks(s)), ...VIEWS[s.example]?.[aspect < 1 ? 'tall' : 'wide']})
 const WIDER = 1.35  // how much more a layer shows of itself above the open sheet
 const SIDE = .04   // room at each side of a tall screen, of its width
 // The controls cover the lower part of the sky, so a cloud is centred in what they
@@ -96,6 +117,8 @@ export function fit(at, pose, area, aspect = 1, tight) {
   // What is in the middle of the whole sky goes to the middle of the part that is left.
   const middle = ([a, b]) => (a + b) / 2, moved = tight && angle(middle(area)) - angle(middle(tight))
   if (isRoll(s)) return {far: 1, tilt: .045 + moved}
+  // The part an example is about goes to the middle of what the controls leave free.
+  if (lookOf(s, aspect).across) return {far: 1, tilt: -angle(middle(tight ?? area))}
   if (isLayer(s)) {
     // Overhead, the horizon belongs in the picture. Looking down, or up at a halo
     // or a hole, it does not.
@@ -124,7 +147,7 @@ export function fit(at, pose, area, aspect = 1, tight) {
   // Room for the cap and its label.
   if (marks(s).includes('pileus')) top += .07
   const [a, b] = reach(first)
-  if (closeUp(s) && (a < 0 || b > 1)) return tight ? {far: 1, tilt: moved} : still
+  if ((closeUp(s) || VIEWS[s.example]?.wide && aspect >= 1) && (a < 0 || b > 1)) return tight ? {far: 1, tilt: moved} : still
   let far = 1, tilt = 0, turn = 0
   // From side to side, only where it is thick enough to stand out: not the thin rim of
   // an anvil. The skin holds the bottom and the top of each column in turn.

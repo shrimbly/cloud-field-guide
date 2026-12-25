@@ -3,8 +3,9 @@
 // dock in every light. Each remembers the look it was drawn with, a fingerprint
 // of the code that shapes and lights the clouds. If that has changed since, the
 // old picture stays up until a new one has been drawn, by a small engine of its own.
-import {createCloudRenderer, defaults, frame, marks} from './vendor/engine/index.mjs'
+import {createCloudRenderer, defaults, frame, marks, orbit} from './vendor/engine/index.mjs'
 import {altitudeOf, lit} from './altitude.mjs'
+import {ownView} from './world.mjs'
 import {drawn} from './pictures/index.mjs'
 
 const SOURCES = ['altitude.mjs', ...['trace.glsl', 'volume.glsl', 'bake.glsl', 'ice.glsl', 'ice.mjs', 'forms.mjs', 'library.mjs', 'index.mjs', 'noise.mjs'].map(f => 'vendor/engine/' + f)]
@@ -15,7 +16,7 @@ export const lookNow = Promise.all(SOURCES.map(f => fetch(new URL(f, import.meta
   return look = (h >>> 0).toString(36)
 }).catch(() => look = 'unknown')
 
-export const keyOf = s => [s.cloud, s.lighting, s.seed, s.species ?? '', marks(s).join('+')].join('|')
+export const keyOf = s => [s.cloud, s.lighting, s.seed, s.species ?? '', marks(s).join('+'), ...ownView(s) ? [s.example] : []].join('|')
 
 // ---- What has been drawn -------------------------------------------------------
 const NAME = 'cloud-field-guide-picture:', LIST = 'cloud-field-guide-pictures', MOST = 160
@@ -61,8 +62,8 @@ const canvas = Object.assign(document.createElement('canvas'), {width: 320, heig
 const on = key => document.querySelectorAll(`img[data-key="${CSS.escape(key)}"]`)
 let engine = null, making = null
 function pass(s, n) {
-  const a = altitudeOf(s)
-  engine.draw(lit(s, 'viewer-thumb', a.base, a.top), frame(s.cloud, 16 / 9, s.species, s.bearing, marks(s)), 0, {quality: 2, accumulate: n > 0, history: 1})
+  const a = altitudeOf(s), own = ownView(s), usual = frame(s.cloud, 16 / 9, s.species, s.bearing, marks(s))
+  engine.draw(lit(s, 'viewer-thumb', a.base, a.top), own ? orbit(own.focus, own.distance, usual.yaw, own.pitch, usual.fov) : usual, 0, {quality: 2, accumulate: n > 0, history: 1})
 }
 const taken = () => canvas.toDataURL('image/jpeg', .86)
 const ready = () => engine ? Promise.resolve() : createCloudRenderer(canvas, {general: true}).then(e => { engine = e })

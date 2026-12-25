@@ -29,10 +29,13 @@ function step(by) {
 }
 
 // ---- The pages ---------------------------------------------------------------------
-// Brings one of a row to its middle.
+// Brings one of a row to its middle, as far as the row goes. The ends are kept here:
+// Safari on a phone can be sent past them, and leaves a gap beside the first or last one.
 function centre(b, now) {
   const row = b.closest('.sh-row'), r = row.getBoundingClientRect(), o = b.getBoundingClientRect()
-  row.scrollBy({left: o.left + o.width / 2 - r.left - r.width / 2, behavior: now || calm.matches ? 'auto' : 'smooth'})
+  const left = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, row.scrollLeft + o.left + o.width / 2 - r.left - r.width / 2))
+  if (Math.abs(left - row.scrollLeft) < 1) return
+  if (now || calm.matches) row.scrollLeft = left; else row.scrollTo({left, behavior: 'smooth'})
 }
 // The tray: the genera in a row, and under them the species and varieties of the one on
 // show. It keeps its height, so nothing moves from under the finger.
@@ -51,8 +54,8 @@ function trayPage(onEnd, showAll) {
   const clear = () => { ends.forEach(f => f()); ends = [] }
   onEnd(clear)
   const update = () => {
-    const k = kinds(), first = !genus, name = CLOUDS.find(c => c.id === k.genus).name
-    if (genus !== k.genus) {
+    const k = kinds(), first = !genus, fresh = genus !== k.genus, name = CLOUDS.find(c => c.id === k.genus).name
+    if (fresh) {
       genus = k.genus; picked = undefined; clear()
       species.setAttribute('aria-label', k.genus === 'supp' ? 'Features and accessory clouds' : `Species of ${name.toLowerCase()}`)
       species.replaceChildren(...k.species.map(x => {
@@ -67,7 +70,7 @@ function trayPage(onEnd, showAll) {
     const on = k.species.find(x => x.on)
     if (picked !== on?.id) {
       picked = on?.id
-      for (const b of species.querySelectorAll('button')) { const it = b.dataset.id === picked; b.setAttribute('aria-checked', it); if (it) centre(b, first) }
+      for (const b of species.querySelectorAll('button')) { const it = b.dataset.id === picked; b.setAttribute('aria-checked', it); if (it) centre(b, fresh) }
     }
     const offer = `${genus} ${k.varieties.length ? k.varieties.map(v => v.id) : picked}`
     if (offered !== offer) {

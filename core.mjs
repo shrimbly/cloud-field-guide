@@ -6,7 +6,7 @@ import {clouds, direction, lighting, scene, frame, orbit, classification, resolv
 import {altitudeOf, lit, scaleOf, skyAt} from './altitude.mjs'
 import {shapeReady} from './vendor/engine/shapes.mjs'
 import {createLayer, createStage} from './stage.mjs'
-import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
+import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, lookOf, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
 import {heightAt, LAND, loadLand, placeOf} from './ground.mjs'
 import {createPointer} from './pointer.mjs'
@@ -28,7 +28,8 @@ export const genusOf = id => clouds[id].taxon.genus
 export {EXCLUSIVE}
 // Supplementary features and accessory clouds belong to a cloud, so each has one
 // example: the cloud that shows it best, with whatever else that cloud usually has.
-export const EXAMPLES = Object.fromEntries(Object.keys(FEATURES).sort((a, b) => !!FEATURES[a].accessory - !!FEATURES[b].accessory).map(id => {
+// Their order is that of `homes`, where clouds change as seldom as they can.
+export const EXAMPLES = Object.fromEntries(Object.keys(homes).map(id => {
   const [cloud, species, company = given(cloud, species)] = homes[id]
   return [id, {cloud, species: species ?? undefined, varieties: [], features: [...company.filter(f => f !== id && !clash(f, id)), id], example: id}]
 }))
@@ -74,7 +75,7 @@ const aspect = () => (sky.clientWidth || innerWidth) / (sky.clientHeight || inne
 const narrow = () => Math.max(1, 1.53 / aspect()) ** .68
 const LOOK_UP = new Set(['cumulonimbus', 'supercell'])
 // Layers overhead are met with the horizon in view, so their height shows.
-const restPitch = () => resolve(state.cloud, state.species, marks(state)).gaze ?? (LOOK_UP.has(state.cloud) ? .18 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
+const restPitch = () => lookOf(state, aspect()).gaze ?? (LOOK_UP.has(state.cloud) ? .18 : isLayer(state) && base.pitch > .28 ? (clouds[state.cloud].sunward ? .47 : .42) : base.pitch)
 function resetCamera() { base = frame(state.cloud, aspect(), state.species, state.bearing ?? lighting[state.lighting].bearing, marks(state))
   // Stratocumulus is seen from just below like every other layer, so that no change of
   // cloud has to go down through one. The engine alone would look down on it.
@@ -83,6 +84,12 @@ function resetCamera() { base = frame(state.cloud, aspect(), state.species, stat
     base = orbit(focus, 8 * narrow(), base.yaw, .38, base.fov)
   }
   if (isLayer(state) && base.pitch > .28) base.fov = Math.max(62, base.fov)
+  // An example can have a view of its own, close to the part it is about.
+  if (state.example) {
+    const {focus, distance, pitch, across} = lookOf(state, aspect())
+    if (across) base = orbit(focus, across / 2 / Math.tan(base.fov * rad / 2) / aspect(), base.yaw, pitch, base.fov)
+    else if (!isLayer(state)) base = orbit(focus, distance * narrow(), base.yaw, pitch, base.fov)
+  }
   // The app opens on a fair-weather cumulus, met from low over the plain and farther
   // off than others, so that Rangitumau stands up on the horizon below it.
   // On a tall screen the lens is wider instead of the eye farther back, or nearer
@@ -110,7 +117,7 @@ let stage, layers, t = 0, last, meter, ruler, scaleBar, tags, pointer
 // not in view yet, or no longer, fades in or out where it stands.
 // Changes that keep the size only dissolve.
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-const same = (a, b) => ['cloud', 'species', 'seed', 'lighting'].every(k => a[k] === b[k]) && marks(a).join() === marks(b).join()
+const same = (a, b) => ['cloud', 'species', 'seed', 'lighting', 'example'].every(k => a[k] === b[k]) && marks(a).join() === marks(b).join()
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const ramp = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
 const ease = k => k * k * k * (k * (6 * k - 15) + 10)
@@ -148,7 +155,7 @@ const FLOOR = .07               // the lowest the eye gets, km
 const EASE = .15                // over how much of the way down it slows, radians
 const CLOSE = .75               // how high the eye stands under stratocumulus, of its base
 function orbitPose(at, {far, tilt, turn = 0, wide = 1}, yaw, pitch, zoom) {
-  const {focus, hole} = resolve(at.state.cloud, at.state.species, marks(at.state)), target = toWorld(focus, at)
+  const {focus, hole} = lookOf(at.state, aspect()), target = toWorld(focus, at)
   let distance = Math.hypot(...base.position.map((v, i) => v - focus[i])) * far * zoom * at.alt.scale
   const first = restPitch(), under = isLayer(at.state) && first > 0
   // A layer has no sides to fit in, and farther back would only be lower down. So a phone
@@ -295,7 +302,8 @@ function depart(now) {
     // pair to look at, there is nothing to wait for.
     if (small.matches && aspect() < 1 && isLayer(from.state) !== isLayer(state) && w.pose.distance > 60) { trip.hold = 150; trip.out += 250; trip.back += 250 }
     trip.total = trip.out + trip.hold + trip.back
-  } else trip.total = calm.matches ? 300 : changed || reframed(from.state, state) ? 900 : 450
+  // On one storm the camera goes over from part to part, which can be kilometres.
+  } else trip.total = calm.matches ? 300 : from.state.example && state.example && reframed(from.state, state) ? 1500 : changed || reframed(from.state, state) ? 900 : 450
 }
 
 function size(layer, k) {
@@ -476,7 +484,7 @@ function drawView(now) {
   }
 }
 // A variety or a feature can ask for a view of its own.
-const viewOf = s => { const {focus, distance, pitch, gaze} = resolve(s.cloud, s.species, marks(s)); return [focus, distance, pitch, gaze, scaleOf(s.cloud, s.species)].join() }
+const viewOf = s => { const {focus, distance, pitch, gaze, across} = lookOf(s, aspect()); return [focus, distance, pitch, gaze, across, scaleOf(s.cloud, s.species)].join() }
 const reframed = (a, b) => isLayer(a) !== isLayer(b) || viewOf(a) !== viewOf(b)
 const resized = (a, b) => a.cloud !== b.cloud || a.species !== b.species
 // under: what throws a shadow on the ground.

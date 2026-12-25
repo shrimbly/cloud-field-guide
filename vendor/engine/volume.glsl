@@ -85,9 +85,12 @@ float sag(vec2 x){
 // Arcus: the shelf ahead of a cumulonimbus is laminar, so the low rim of cloud
 // beyond the towers on the downwind side keeps its smooth surface. The storm's
 // core sits at x 3.4 (see cumulonimbus()).
-uniform float front; // 1 where there is an arcus or a flumen
+uniform float front; // 1 where there is an arcus, or a flumen of a supercell. Of a cumulonimbus: 2 for a cauda, 3 for a flumen
 float shelfAt(vec3 p){
   if(front<=0.)return 0.;
+  // So are the tail of a wall cloud and the bands of air that feed the storm.
+  if(front>2.5)return .7*smoothstep(-2.4,-3.2,p.z)*smoothstep(3.8,5.2,p.x)*smoothstep(2.,1.5,p.y);
+  if(front>1.5)return .7*smoothstep(-.02,-.2,p.y);
   vec2 s=p.xz-vec2(3.4,0.);
   return smoothstep(3.2,5.,length(s))*smoothstep(1.4,-2.4,s.x)*smoothstep(3.8,2.6,p.y);
 }

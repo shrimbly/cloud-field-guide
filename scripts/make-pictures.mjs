@@ -24,13 +24,13 @@ try {
   const p = await b.newPage({reducedMotion: 'reduce'})
   await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.click('#loading button'); await p.waitForFunction(() => document.querySelector('#status').hidden)
   const {look, list} = await p.evaluate(async have => {
-    const T = await import('/thumbs.mjs'), {everyLook} = await import('/controls.mjs'), E = await import('/vendor/engine/index.mjs'), {drawn} = await import('/pictures/index.mjs').catch(() => ({drawn: {}})), look = await T.lookNow, list = [], seen = new Set()
+    const T = await import('/thumbs.mjs'), W = await import('/world.mjs'), {everyLook} = await import('/controls.mjs'), E = await import('/vendor/engine/index.mjs'), {drawn} = await import('/pictures/index.mjs').catch(() => ({drawn: {}})), look = await T.lookNow, list = [], seen = new Set()
     for (const what of everyLook()) for (const lighting of Object.keys(E.lighting)) {
       const s = E.scene({...what, lighting, seed: E.defaults.seed})
       const key = T.keyOf(s)
       if (seen.has(key)) continue
       seen.add(key)
-      const file = [s.cloud, s.species, ...E.marks(s), lighting].filter(Boolean).join('-') + '.jpg'
+      const file = [s.cloud, s.species, ...E.marks(s), W.ownView(s) && `${s.example}-view`, lighting].filter(Boolean).join('-') + '.jpg'
       list.push({key, file, url: drawn.look === look && drawn.files[key] === file && have.includes(file) ? null : await T.paint(s)})
     }
     return {look, list}

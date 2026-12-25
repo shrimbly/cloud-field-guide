@@ -32,13 +32,17 @@ export const scaleOf = (cloud, species) => {
   return typeof s === 'number' ? s : s?.[species] ?? s?.other ?? 1
 }
 
+const HANGING = ['murus', 'cauda', 'pannus', 'flumen']
 const measured = new Map()
 // {base, top}: km above the ground. {y0}: the scene height of that base.
 // {scale}: real km per scene km.
 export function altitudeOf({cloud, species, varieties = [], features, seed = 18}) {
   const key = [cloud, species, varieties, features, seed].join('|')
   if (measured.has(key)) return measured.get(key)
-  const {data} = shapeOf(cloud, seed, {species, varieties, features})
+  // What hangs below the base of a storm does not raise it, so it stands still from one
+  // feature to the next.
+  const own = cloud === 'cumulonimbus' ? features?.filter(f => !HANGING.includes(f)) : features
+  const {data} = shapeOf(cloud, seed, {species, varieties, features: own})
   const {span, center, base: high} = resolve(cloud, species, [...varieties, ...features ?? []]), [nx, ny] = grid
   const rows = new Float64Array(ny)
   let total = 0

@@ -165,8 +165,9 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
   .scale { filter: none; background: rgb(12 22 42 / .42); border-radius: 10px; padding: 6px 8px 7px; translate: 8px 7px }
   .scale { transition: opacity .15s } #app:has(.meter.told) .scale { opacity: 0 }
   .sh-resume { right: calc(var(--right) + 52px) } .sh-resume[hidden] { display: none }
-  /* The tray says what the part is while the sheet is up, so only the ring stays. */
-  .sheeted .pointer :is(p, .line) { visibility: hidden }
+  /* The ring goes round the part, and swells once as it arrives. */
+  .pointer.round .ring { background: none; border-width: 2.5px; box-shadow: 0 0 0 1.5px rgb(12 22 42 / .5), inset 0 0 0 1.5px rgb(12 22 42 / .35) } .pointer.on.round .ring { animation: found .9s .15s var(--out) backwards } @keyframes found { from { scale: 1.5; opacity: 0 } }
+  .pointer.mute :is(p, .line) { visibility: hidden }
   .credits { width: min(316px, 100vw - 36px); font-size: 15px; line-height: 20px } .menu.named kbd { display: none } .menu.named { width: 220px; font-size: 15px } .menu.named button { min-height: 46px; padding: 0 12px }
 
   .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } body:not(.bare) :is(.scale, .meter) { bottom: calc(var(--foot) + var(--low, 80px) + 16px) } .sheeted :is(.scale, .meter) { visibility: hidden }

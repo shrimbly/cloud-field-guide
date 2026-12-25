@@ -23,6 +23,15 @@ test('Every feature a genus can have is drawn on one of its clouds',()=>{
     assert.ok(hosts.some(({cloud,species})=>clouds[cloud].taxon.genus===genus&&featuresFor(cloud,species).includes(f)),genus+' '+f);
   for(const [f,[cloud,species]] of Object.entries(homes))assert.ok(featuresFor(cloud,species).includes(f),f);
 });
+test('Going through the features changes the cloud as seldom as it can',()=>{
+  const at=Object.values(homes).map(([cloud,species])=>cloud+' '+species), steps=at.filter((c,i)=>i&&c!==at[i-1]).length;
+  assert.deepEqual(Object.keys(homes).sort(),Object.keys(features).sort());
+  assert.equal(steps,new Set(at).size-1);
+  // Every storm feature is on one and the same storm, and the storms come first.
+  const storms=at.filter(c=>/cumulonimbus|supercell/.test(c));
+  assert.deepEqual(at.slice(0,storms.length),storms);
+  assert.deepEqual([...new Set(storms)],['cumulonimbus capillatus']);
+});
 test('A scene has the usual features unless told otherwise, and never one its cloud cannot have',()=>{
   assert.deepEqual(scene({cloud:'cumulonimbus'}).features,['incus','praecipitatio','arcus']);
   assert.deepEqual(scene({cloud:'cumulonimbus',features:[]}).features,[]);

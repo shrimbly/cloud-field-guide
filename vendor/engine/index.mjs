@@ -325,7 +325,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived}={}){
       formKey=formID;
     }
     const sun=direction(bearing*rad,elevation*rad);
-    const common={span,kind,anvil,relief,hang,sunk:extras.sunk??[0,0,0,0],course:extras.course??[0,0,0,0],rags:s.features.includes('pannus')?1:0,front:s.features.includes('arcus')||s.features.includes('flumen')?1:0,origin:[0,center,0],offset,sun,extinction:extinction*density*sheer,
+    const common={span,kind,anvil,relief,hang,sunk:extras.sunk??[0,0,0,0],course:extras.course??[0,0,0,0],rags:s.features.includes('pannus')||s.cloud==='cumulonimbus'&&s.features.includes('cauda')?1:0,front:s.cloud==='cumulonimbus'&&s.features.includes('flumen')?3:s.cloud==='cumulonimbus'&&s.features.includes('cauda')?2:s.features.includes('arcus')||s.features.includes('flumen')?1:0,origin:[0,center,0],offset,sun,extinction:extinction*density*sheer,
       erosion,cells:0,form:1,field:2,lighting:3,history:4};
     const fieldID=[formID,erosion].join();
     if(fieldID!==fieldKey){

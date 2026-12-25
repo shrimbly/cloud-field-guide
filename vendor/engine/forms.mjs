@@ -200,6 +200,9 @@ function cumulonimbus(form){
     turret(x+jitter(.9),z+jitter(1.2),h*(.6+rand()*.25),1+jitter(.2));
   }
   if(has('murus')){murus(more,cx-3,-1.2,-.5,1.7);extras.sunk=[-cx+3,-1.2,2.5,2.9];}
+  // The tail lies level with the foot of the wall cloud, and the bands with the base.
+  if(has('cauda'))tail(more,cx-3,-1.2,-.44,5);
+  if(has('flumen'))inflow(more,cx-.6,[[-4.3,.62,11.2,1],[-6.2,.72,7.4,.7]]);
   if(has('pannus'))rags(form.more,{x:-cx+1,z:-.6,y:-.42,extent:5,count:46,size:.34});
   if(has('tuba'))extras.tube=[-cx+2.6+more.jitter(.3),-2,.45,-1];
   if(!has('incus')){
@@ -221,6 +224,27 @@ function murus({puff,rand,jitter},wx,wz,y,wide=1.05){
   for(let i=0;i<26;i++){
     const a=rand()*6.28, e=Math.sqrt(rand());
     puff(wx+wide*e*Math.cos(a),y+.12+.14*Math.cos(a)+jitter(.08),wz+.8*wide*e*Math.sin(a),.4+rand()*.3,.26+rand()*.2,.36+rand()*.3,.14);
+  }
+}
+// Cauda. A smooth, slim tail that comes out of the rain ahead of the updraught and
+// joins the wall cloud, level with its foot and clear of the base above.
+function tail({puff,rand,jitter},wx,wz,y0,long){
+  const p=rand()*6.28;
+  for(let t=0;t<=1;t+=.012){
+    const r=.4*(1-t)**1.3+.24, x=wx+.6+long*t, y=y0-.04*t+.05*Math.sin(5*t+p), z=wz-.3+1.1*t+.14*Math.sin(4*t+p);
+    puff(x,y+jitter(.02),z+jitter(.05),r*1.5,Math.min(.4,r*.7),r,.1);
+  }
+}
+// Flumen. Smooth bands of low cloud run in along the wind, level with the base and
+// clear of the flanking line, broadening towards the storm.
+function inflow({puff,rand,jitter},from,bands){
+  for(const [z0,y0,long,wide] of bands){
+    const p=rand()*6.28;
+    for(let t=0;t<=1;t+=.01){
+      const r=wide*(.3+.75*(1-t)**.8)*(1-t**7)*(1+.18*Math.sin(9*t+p)), x=from-long*t, z=z0+2.9*(1-t)**3+.35*Math.sin(3.4*t+p);
+      puff(x,y0+.1*Math.sin(5*t+p)+jitter(.05),z+jitter(.12*r),r*1.5,(.14+r*.3)*(.8+rand()*.4),r,.12);
+      if(rand()<.3)puff(x+jitter(.4),y0+.3*r,z+jitter(.5*r),r*.8,r*.26,r*.5,.1);
+    }
   }
 }
 // Pannus. Shreds in the damp air below a base: groups of torn scraps.
@@ -759,26 +783,9 @@ function supercell({puff:put,rand,jitter,features,extras,more}){
   // Murus: an abrupt lowering of the base, clear of the rain.
   const wx=cx-1.4+jitter(.3), wz=-1+jitter(.3);
   if(has('murus')){murus({puff,rand,jitter},wx,wz,.55,1.6);extras.sunk=[UPWIND-wx,wz,2.3,1.6];}
-  if(has('cauda')){
-    // A smooth, slim tail that comes out of the rain ahead of the updraught and
-    // joins the wall cloud, level with its foot and clear of the base above.
-    const p=more.rand()*6.28;
-    for(let t=0;t<=1;t+=.012){
-      const r=.4*(1-t)**1.3+.24, x=wx+.6+6*t, y=.42-.04*t+.05*Math.sin(5*t+p), z=wz-.3+1.1*t+.14*Math.sin(4*t+p);
-      puff(x,y+more.jitter(.02),z+more.jitter(.05),r*1.5,Math.min(.4,r*.7),r,.1);
-    }
-  }
+  if(has('cauda'))tail({...more,puff},wx,wz,.42,6);
   if(has('tuba'))extras.tube=[UPWIND-wx,wz,.75,-.62];
-  if(has('flumen'))for(const [z0,y0,long,wide] of [[-4.3,1.4,12.2,1],[-6.2,1.5,8,.7]]){
-    // Smooth bands of low cloud run in along the wind, level with the base and
-    // clear of the flanking line, broadening towards the storm.
-    const {rand,jitter}=more, p=rand()*6.28;
-    for(let t=0;t<=1;t+=.01){
-      const r=wide*(.3+.75*(1-t)**.8)*(1-t**7)*(1+.18*Math.sin(9*t+p)), x=cx-.6-long*t, z=z0+2.9*(1-t)**3+.35*Math.sin(3.4*t+p);
-      puff(x,y0+.1*Math.sin(5*t+p)+jitter(.05),z+jitter(.12*r),r*1.5,(.14+r*.3)*(.8+rand()*.4),r,.12);
-      if(rand()<.3)puff(x+jitter(.4),y0+.3*r,z+jitter(.5*r),r*.8,r*.26,r*.5,.1);
-    }
-  }
+  if(has('flumen'))inflow({...more,puff},cx-.6,[[-4.3,1.4,12.2,1],[-6.2,1.5,8,.7]]);
   // The flanking line: solid towers joined to the storm, each lower than the last.
   puff(cx-5.6,1.85,0,3.9,.6,1.4,.2);
   for(let k=0;k<7;k++){

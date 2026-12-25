@@ -19,11 +19,11 @@ export const clouds = {
         'mediocris+radiatus':{kind:5,span:[21,6,21],center:1.7,relief:.75,focus:[0,1.4,0],distance:9,pitch:.5,fov:58,extinction:30}}}},
   cumulonimbus: {kind:1, name:'Cumulonimbus', span:[33,14,20], center:5, focus:[-2,5.1,0], distance:27, pitch:.15, fov:44, extinction:24, anvil:[2,0,6.5,1], rain:[2.6,0,4,1.9],
     taxon:{genus:'cumulonimbus',species:'capillatus'}, variants:{species:['calvus','capillatus'],
-      features:{calvus:['virga','praecipitatio','arcus','tuba','pileus','velum','pannus'],capillatus:['incus','mamma','virga','praecipitatio','arcus','murus','tuba','pileus','velum','pannus']},
+      features:{calvus:['virga','praecipitatio','arcus','tuba','pileus','velum','pannus'],capillatus:['incus','mamma','virga','praecipitatio','arcus','murus','cauda','tuba','pileus','velum','pannus','flumen']},
       given:{calvus:['praecipitatio'],capillatus:['incus','praecipitatio','arcus']},
       // Without its anvil the storm is smaller and stands to one side.
       bare:{capillatus:{focus:[4.4,4.1,0],distance:21}},
-      forms:{'calvus+praecipitatio':{base:1.4,drops:[-1.2,1.5,.3]},'capillatus+praecipitatio':{base:1.4,drops:[-1.2,1.5,.3]},'calvus+virga':{base:1.6,drops:[-1.1,1.1,.3]},'capillatus+virga':{base:1.6,drops:[-1.1,1.1,.3]},'calvus+pannus':{focus:[4,1.8,0],distance:14,pitch:.08,gaze:.08,base:1.6,drops:[-1.4,1.5,.3]},'capillatus+pannus':{base:1.6,drops:[-1.1,1.5,.3]},'calvus+arcus':{focus:[3.2,2.3,0],distance:14,pitch:.09,gaze:.09,base:1.4},'calvus+tuba':{focus:[5.4,1.3,0],base:1.5,drops:[-1.1,1.5,.3],distance:11,pitch:.06,gaze:.06},'capillatus+tuba':{focus:[6.4,1.3,0],base:1.5,drops:[-1.1,1.5,.3],distance:11,pitch:.06,gaze:.06},'capillatus+murus':{base:1.5,drops:[-1.1,1.5,.3],focus:[6,1.3,0],distance:12,pitch:.07,gaze:.07},
+      forms:{'calvus+praecipitatio':{base:1.4,drops:[-1.2,1.5,.3]},'capillatus+praecipitatio':{base:1.6,drops:[-1.2,1.5,.3]},'calvus+virga':{base:1.6,drops:[-1.1,1.1,.3]},'capillatus+virga':{base:1.6,drops:[-1.1,1.1,.3]},'calvus+pannus':{focus:[4,1.8,0],distance:14,pitch:.08,gaze:.08,base:1.6,drops:[-1.4,1.5,.3]},'capillatus+pannus':{focus:[2.5,1.8,0],distance:14,pitch:.08,gaze:.08},'calvus+arcus':{focus:[3.2,2.3,0],distance:14,pitch:.09,gaze:.09,base:1.4},'calvus+tuba':{focus:[5.4,1.3,0],base:1.5,drops:[-1.1,1.5,.3],distance:11,pitch:.06,gaze:.06},'capillatus+tuba':{focus:[6.4,1.3,0],distance:11,pitch:.06,gaze:.06},'capillatus+murus':{focus:[6,1.3,0],distance:12,pitch:.07,gaze:.07},'capillatus+cauda':{focus:[4.6,1.1,0],distance:12,pitch:.06,gaze:.06},'capillatus+flumen':{focus:[8.4,2.2,0],distance:19,pitch:.08,gaze:.08},
         'capillatus+mamma':{focus:[-2.4,5.6,0],distance:17,pitch:.3,gaze:.3,hang:[1,.95,.68]},calvus:{focus:[4.2,4.2,0],distance:22,anvil:undefined,rain:[3.4,0,3.6,1.7]}}}},
   // Kind 12 is falling ice (see ice.mjs): an open sheet, seen from below.
   cirrus: {kind:12, name:'Cirrus', span:[20,4,20], center:3, focus:[0,3,0], distance:7, pitch:.6, fov:58, extinction:.95,
@@ -155,10 +155,15 @@ export function given(cloud,species){
   return variants.given?.[species??t.species??'']??[];
 }
 // Where a feature is best seen: a cloud that shows it often and clearly, and
-// what else that cloud should have if not its usual features.
-export const homes={incus:['cumulonimbus','capillatus'],mamma:['cumulonimbus','capillatus'],virga:['altocumulus','floccus'],praecipitatio:['cumulonimbus','calvus'],
-  arcus:['cumulonimbus','calvus'],tuba:['supercell','capillatus'],asperitas:['stratocumulus','stratiformis'],fluctus:['altocumulus','stratiformis'],cavum:['altocumulus','stratiformis'],
-  murus:['cumulonimbus','capillatus',['incus','praecipitatio']],cauda:['supercell','capillatus',['incus','praecipitatio','murus']],pileus:['cumulus','congestus'],velum:['cumulus','congestus'],pannus:['cumulonimbus','calvus'],flumen:['supercell','capillatus']};
+// what else that cloud should have if not its usual features. They are in the
+// order they are gone through. All that a storm can have is on the same one, from
+// its top down, and the rest goes cloud by cloud, so that few steps change the cloud.
+const storm=['cumulonimbus','capillatus'];
+export const homes={
+  mamma:storm, incus:storm, arcus:storm, praecipitatio:storm, pannus:[...storm,['incus','praecipitatio']], murus:[...storm,['incus','praecipitatio']],
+  cauda:[...storm,['incus','praecipitatio','murus']], tuba:[...storm,['incus','praecipitatio']], flumen:[...storm,['incus','praecipitatio']],
+  pileus:['cumulus','congestus'], velum:['cumulus','congestus'], asperitas:['stratocumulus','stratiformis'],
+  fluctus:['altocumulus','stratiformis'], cavum:['altocumulus','stratiformis'], virga:['altocumulus','floccus']};
 // The varieties a family can draw for one of its species.
 export function varietiesFor(cloud,species){
   const {taxon:t,variants={}}=clouds[cloud];
