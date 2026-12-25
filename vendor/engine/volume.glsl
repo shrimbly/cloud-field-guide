@@ -55,6 +55,8 @@ vec3 pick(vec2 c){
   q+=dot(q,q.yzx+33.33);
   return fract((q.xxy+q.yzz)*q.zyx);
 }
+// One wave of an asperitas: a smooth arch from 0 up to 1 at the crest.
+float crest(float a,float soft){float s=sin(a);return 1.-(sqrt(s*s+soft*soft)-soft)/(sqrt(1.+soft*soft)-soft);}
 // How far the underside hangs down at a point.
 float sag(vec2 x){
   vec4 n=noise3(vec3(x.x,2.1,x.y)*.31/hang.y);
@@ -73,14 +75,18 @@ float sag(vec2 x){
     }
     return hang.z*down*smoothstep(.3,.56,noise3(vec3(x.x,.4,x.y)*.085/hang.y).b+.12);
   }
-  // Asperitas: waves with no order to them, crossing and piling up, smooth
-  // here and drawn down to sharp edges there.
-  vec4 m=noise3(vec3(x.x,.9,x.y)*.085*3.4/hang.y);
-  vec2 q=x+.62*hang.y*(m.rg-.5)*1.7+.3*hang.y*(n.gb-.5);
-  float k=6.28318/hang.y;
-  float a=.5+.5*sin(k*(q.x*.3+q.y)+3.*m.b), b=.5+.5*sin(k*(q.x*.8-q.y*.45)*.7+3.5*m.r+2.);
-  a=mix(a,1.-sqrt(1.-a),.6);b=mix(b,1.-sqrt(1.-b),.6);
-  return hang.z*(.75*a*(.3+1.4*m.g)+.45*b*(.3+1.4*m.b)+.3*(n.r-.5));
+  // Asperitas: a rough sea seen from below. Trains of waves cross at odd angles.
+  // Between crests the base arches up smoothly, and along them it is drawn down to
+  // an edge, sharp in some places and soft in others. No crest runs far.
+  vec4 m=noise3(vec3(x.x,.9,x.y)*.1/hang.y);
+  vec2 q=x+hang.y*(2.6*(m.rg-.5)+.2*(n.gb-.5));
+  float k=3.14159/hang.y;
+  float here=smoothstep(.3,.66,m.b), there=smoothstep(.36,.64,m.a);
+  float a=crest(k*(q.x*.3+q.y),mix(.3,.04,here));
+  float b=crest(k*1.3*(q.y*.8-q.x*.62)+2.+2.*m.r,mix(.35,.06,there));
+  float c=crest(k*2.6*(q.x*.5+q.y*.85)+3.*m.g,.35);
+  // They ride on a slower swell of the whole base.
+  return hang.z*(a*(.34+.5*here)+b*(.16+.46*there)+.09*c*(.4+here+there)+.8*(m.r-.5));
 }
 // Arcus: the shelf ahead of a cumulonimbus is laminar, so the low rim of cloud
 // beyond the towers on the downwind side keeps its smooth surface. The storm's
@@ -89,7 +95,7 @@ uniform float front; // 1 where there is an arcus, or a flumen of a supercell. O
 float shelfAt(vec3 p){
   if(front<=0.)return 0.;
   // So are the tail of a wall cloud and the bands of air that feed the storm.
-  if(front>2.5)return .7*smoothstep(-2.4,-3.2,p.z)*smoothstep(3.8,5.2,p.x)*smoothstep(2.,1.5,p.y);
+  if(front>2.5)return .8*smoothstep(-1.6,-3.,p.z)*smoothstep(2.6,4.6,p.x)*smoothstep(2.6,1.9,p.y);
   if(front>1.5)return .7*smoothstep(-.02,-.2,p.y);
   vec2 s=p.xz-vec2(3.4,0.);
   return smoothstep(3.2,5.,length(s))*smoothstep(1.4,-2.4,s.x)*smoothstep(3.8,2.6,p.y);

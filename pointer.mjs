@@ -23,7 +23,7 @@ const PARTS = {
   pileus: {text: 'A thin, smooth cap over a rising top', at: ({extras: {cap: [x, y, z, r]}}) => [x + .45 * r, y, z - .2 * r], to: [200, -20]},
   velum: {text: 'A thin veil the cloud has grown through', at: ({extras: {sail: [x, y, z, r]}}) => [x - .62 * r, y, z - .2 * r], to: [-60, -110]},
   pannus: {text: 'Ragged scraps in the damp air under the base', at: c => c.thickest([2.5, -.3, -2.5], p => p[1] < -.2 && p[2] < .5), to: [-150, -170]},
-  flumen: {text: 'Bands of low cloud that feed the storm', at: () => [10.6, .66, -4], to: [60, 130]}
+  flumen: {text: 'Bands of low cloud that feed the storm', at: () => [10.5, 1, -5.6], to: [60, 130]}
 }
 
 // The cloud as the recipes see it, and ways to find a part that no seed puts in

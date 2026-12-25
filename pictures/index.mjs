@@ -1,6 +1,6 @@
 // Made by scripts/make-pictures.mjs
 export const drawn = {
- "look": "1v81ggk",
+ "look": "1d2km82",
  "files": {
   "cirrus|alpine|18|fibratus|": "cirrus-fibratus-alpine.jpg",
   "cirrus|silver|18|fibratus|": "cirrus-fibratus-silver.jpg",
@@ -737,13 +737,13 @@ export const drawn = {
   "cumulonimbus|ember|18|capillatus|incus+praecipitatio+tuba": "cumulonimbus-capillatus-incus-praecipitatio-tuba-ember.jpg",
   "cumulonimbus|storm|18|capillatus|incus+praecipitatio+tuba": "cumulonimbus-capillatus-incus-praecipitatio-tuba-storm.jpg",
   "cumulonimbus|moon|18|capillatus|incus+praecipitatio+tuba": "cumulonimbus-capillatus-incus-praecipitatio-tuba-moon.jpg",
-  "cumulonimbus|alpine|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-alpine.jpg",
-  "cumulonimbus|silver|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-silver.jpg",
-  "cumulonimbus|dawn|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-dawn.jpg",
-  "cumulonimbus|gold|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-gold.jpg",
-  "cumulonimbus|ember|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-ember.jpg",
-  "cumulonimbus|storm|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-storm.jpg",
-  "cumulonimbus|moon|18|capillatus|incus+praecipitatio+flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-moon.jpg",
+  "cumulonimbus|alpine|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-alpine.jpg",
+  "cumulonimbus|silver|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-silver.jpg",
+  "cumulonimbus|dawn|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-dawn.jpg",
+  "cumulonimbus|gold|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-gold.jpg",
+  "cumulonimbus|ember|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-ember.jpg",
+  "cumulonimbus|storm|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-storm.jpg",
+  "cumulonimbus|moon|18|capillatus|incus+praecipitatio+flumen|flumen": "cumulonimbus-capillatus-incus-praecipitatio-flumen-flumen-view-moon.jpg",
   "cumulus|alpine|18|congestus|pileus": "cumulus-congestus-pileus-alpine.jpg",
   "cumulus|silver|18|congestus|pileus": "cumulus-congestus-pileus-silver.jpg",
   "cumulus|dawn|18|congestus|pileus": "cumulus-congestus-pileus-dawn.jpg",

@@ -201,6 +201,17 @@ vec3 scatter(vec3 p,float mu,float k,float phase){
     float low=anvil.w>0.?udder(p):smoothstep(origin.y+.35*span.y*.2,origin.y-.1,p.y);
     if(low>0.){
       float down=(hung>-9.?hung:sag(p.xz))/hang.z;
+      if(hang.x==2.){
+        // Little but light from low down reaches it, from the sun's side and from the
+        // clear sky ahead. So each wave is bright on that side and dark on the other,
+        // and the cloud glows where a hollow leaves it thin.
+        vec2 to=normalize(sun.xz+vec2(0.,1.1))*.05*hang.y;
+        float slope=(sag(p.xz-to)-sag(p.xz+to))/(.1*hang.z);
+        float lit=mix(1.4,.6,smoothstep(-.1,1.,down))*exp(.3*clamp(slope,-2.4,2.4));
+        // Far off the waves crowd together, and the haze evens them out.
+        lit=mix(lit,.95,.75*smoothstep(3.,11.,footprint*resolution.y/(2.*tan(fov*.5)*hang.y)));
+        reflected*=mix(vec3(1.),lit*mix(vec3(.92,.99,1.1),vec3(1.06,1.,.92),sat(.8*lit-.2)),low);
+      }else
       reflected*=mix(1.,anvil.w>0.?mix(.58,1.42,smoothstep(.05,.75,down)):hang.x==1.?mix(.6,1.17,smoothstep(0.,1.,down)):mix(.62,1.22,smoothstep(-.1,1.1,down)),low);
     }
   }

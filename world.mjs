@@ -91,7 +91,7 @@ const VIEWS = {
   murus: {tall: {focus: [6.2, .1, -1.2], across: 8.5, gaze: .06}},
   cauda: {tall: {focus: [4.4, -.1, -1], across: 9.5, gaze: .05}},
   tuba: {tall: {focus: [6, .1, -2], across: 6.5, gaze: .06}},
-  flumen: {tall: {focus: [9.4, 1.2, -3], across: 14, gaze: .07}},
+  flumen: {wide: {focus: [8.4, 2.2, -1], distance: 18, pitch: .135, gaze: .1}, tall: {focus: [9.4, 1.2, -3], across: 14, gaze: .07}},
   pileus: {tall: {focus: [.4, 7.2, 0], across: 7, gaze: .2}},
   fluctus: {tall: {focus: [0, 1.3, 0], across: 9, gaze: .05}},
   asperitas: {tall: {gaze: .3}}

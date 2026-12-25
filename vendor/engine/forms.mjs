@@ -202,7 +202,7 @@ function cumulonimbus(form){
   if(has('murus')){murus(more,cx-3,-1.2,-.5,1.7);extras.sunk=[-cx+3,-1.2,2.5,2.9];}
   // The tail lies level with the foot of the wall cloud, and the bands with the base.
   if(has('cauda'))tail(more,cx-3,-1.2,-.44,5);
-  if(has('flumen'))inflow(more,cx-.6,[[-4.3,.62,11.2,1],[-6.2,.72,7.4,.7]]);
+  if(has('flumen'))inflow(more,cx+.9,[[-3,.6,12.7,3.3,-3,1],[-7.6,.6,7,.8,-1,0]]);
   if(has('pannus'))rags(form.more,{x:-cx+1,z:-.6,y:-.42,extent:5,count:46,size:.34});
   if(has('tuba'))extras.tube=[-cx+2.6+more.jitter(.3),-2,.45,-1];
   if(!has('incus')){
@@ -235,15 +235,23 @@ function tail({puff,rand,jitter},wx,wz,y0,long){
     puff(x,y+jitter(.02),z+jitter(.05),r*1.5,Math.min(.4,r*.7),r,.1);
   }
 }
-// Flumen. Smooth bands of low cloud run in along the wind, level with the base and
-// clear of the flanking line, broadening towards the storm.
+// Flumen. Bands of low cloud run in along the wind, level with the base. The
+// chief one is a beaver's tail: as wide as the base it joins, long, flat below, and
+// sloping down to a thin, blunt end. It curves in under the towers at the storm's
+// end. Lesser bands run beside it.
+// from: the storm's end. Each band: z and height there, length, half its width, how
+// far it swings out to the side, and how much of it is a broad tail.
 function inflow({puff,rand,jitter},from,bands){
-  for(const [z0,y0,long,wide] of bands){
-    const p=rand()*6.28;
-    for(let t=0;t<=1;t+=.01){
-      const r=wide*(.3+.75*(1-t)**.8)*(1-t**7)*(1+.18*Math.sin(9*t+p)), x=from-long*t, z=z0+2.9*(1-t)**3+.35*Math.sin(3.4*t+p);
-      puff(x,y0+.1*Math.sin(5*t+p)+jitter(.05),z+jitter(.12*r),r*1.5,(.14+r*.3)*(.8+rand()*.4),r,.12);
-      if(rand()<.3)puff(x+jitter(.4),y0+.3*r,z+jitter(.5*r),r*.8,r*.26,r*.5,.1);
+  for(const [z0,y0,long,wide,swing,tail] of bands){
+    const p=rand()*6.28, n=Math.round(long*9);
+    for(let i=0;i<=n;i++){
+      const t=i/n, root=Math.max(0,1-t/.3), end=Math.sqrt(Math.max(0,1-t**6))*(1-.5*root**2), w=wide*(tail*(1-.62*t**1.2)+(1-tail)*(.5+.5*Math.sin(Math.PI*Math.min(1,t+.2))))*end*(1+.1*Math.sin(8*t+p));
+      const x=from-long*t, z=z0+swing*t**1.4+wide*.8*root**2+.22*wide*Math.sin(3.1*t+p), high=(.22+.36*w*(1-.5*t))*(1.35-.7*t+.9*root);
+      // Across it: thickest along the middle, thin at both edges.
+      for(let j=0;j<5;j++){
+        const u=(j-2)/2+jitter(.2), r=w*(.34+rand()*.14), h=high*(1-.62*u*u)*(.8+rand()*.35);
+        puff(x+jitter(.15),y0+.55*h,z+.72*w*u,r*1.7,Math.max(.13,h*.75),r,.14);
+      }
     }
   }
 }
@@ -785,7 +793,7 @@ function supercell({puff:put,rand,jitter,features,extras,more}){
   if(has('murus')){murus({puff,rand,jitter},wx,wz,.55,1.6);extras.sunk=[UPWIND-wx,wz,2.3,1.6];}
   if(has('cauda'))tail({...more,puff},wx,wz,.42,6);
   if(has('tuba'))extras.tube=[UPWIND-wx,wz,.75,-.62];
-  if(has('flumen'))inflow({...more,puff},cx-.6,[[-4.3,1.4,12.2,1],[-6.2,1.5,8,.7]]);
+  if(has('flumen'))inflow({...more,puff},cx+1,[[-4,1.45,15.5,3.2,-4,1],[-8.6,1.45,9.5,.95,-2.2,0]]);
   // The flanking line: solid towers joined to the storm, each lower than the last.
   puff(cx-5.6,1.85,0,3.9,.6,1.4,.2);
   for(let k=0;k<7;k++){
