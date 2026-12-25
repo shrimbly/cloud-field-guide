@@ -35,9 +35,9 @@ export function heightAt(east, north) {
   return rows.far && x > 0 && x < 1 && y > 0 && y < 2 ? read(rows.far, x, y > 1 ? 2 - y : y) : -LEVEL
 }
 
-// How far below level the horizon lies, as a sine, for an eye at a height in km.
 // Lamps come on as the sun goes down, and under the moon.
 export const nightOf = (lamp, elevation) => Math.max(0, Math.min(1, lamp.direct[0] < .7 ? 1 : (7 - elevation) / 8))
+// How far below level the horizon lies, as a sine, for an eye at a height in km.
 export const dipOf = h => Math.sqrt(h * (h + 2 * EARTH)) / (EARTH + h)
 
 export const GROUND = `
