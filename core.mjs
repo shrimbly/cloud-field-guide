@@ -677,7 +677,7 @@ sky.onpointermove = e => {
 }
 // On a phone, a tap on the sky hurries a journey along. With the sheet up it only
 // puts the sheet away.
-sky.addEventListener('pointerup', e => { if (small.matches && trip?.far && !cover.lift && press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 8 && e.timeStamp - press[2] < 400) trip.rushed = true })
+sky.addEventListener('pointerup', e => { if (small.matches && trip?.far && !cover.up() && press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 8 && e.timeStamp - press[2] < 400) trip.rushed = true })
 sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip(); if (!held.size) { sliding = false; sky.classList.remove('moving') } }
 // A mouse wheel turns in whole notches. A trackpad sends two fingers as a wheel without
 // them, and a pinch as a wheel with Ctrl.

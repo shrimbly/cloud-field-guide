@@ -126,60 +126,58 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
   body:not(.bare) :is(.scale, .meter) { bottom: calc(180px + env(safe-area-inset-bottom, 0px)) }
 }
 /* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch.
-   --p is how far the sheet is up (see sheet.mjs): each side of it goes from where the
-   card has it (--r) to where the open sheet has it (--o). */
-@keyframes unfold { from { grid-template-rows: 0fr; opacity: 0 } }
+   --p is how far the sheet is up (see sheet.mjs): 0 is the card, 1 the tray and 2 every
+   cloud, and between them it goes from one height to the next. */
 @property --p { syntax: '<number>'; inherits: true; initial-value: 0 }
 @media (max-width: 760px), (max-height: 480px) {
-  :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)); --foot: calc(14px + env(safe-area-inset-bottom, 0px)); --card: 440px; --rl: max(var(--left), (100vw - var(--card)) / 2); --rw: min(100vw - var(--left) - var(--right), var(--card)); --ow: min(100vw, 560px); --ol: calc((100vw - var(--ow)) / 2); --of: 0px }
-  /* --dock: the card has let go of its margins. --move: the sky moves, and only what the
-     sheet already covers is left empty behind it. */
-  #app { --dock: min(1, var(--p) * 5); --move: clamp(0, (var(--p) - .2) / .8, 1); transition: --p .5s var(--spring) } #app.pulled { transition: none } .bare #app { --p: 0 !important }
-  body:not(.bare) #view { top: -56px; transform: translateY(calc(var(--rise, 0px) * -1 * var(--move))) }
+  :root { --left: max(12px, env(safe-area-inset-left, 0px)); --right: max(12px, env(safe-area-inset-right, 0px)); --foot: calc(14px + env(safe-area-inset-bottom, 0px)); --card: 440px; --rl: max(var(--left), (100vw - var(--card)) / 2); --rw: min(100vw - var(--left) - var(--right), var(--card)) }
+  #app { transition: --p .5s var(--spring) } #app.pulled { transition: none } .bare #app { --p: 0 !important }
+  body:not(.bare) #view { top: -56px }
   .sh, .sh-rest { position: absolute; left: var(--rl); width: var(--rw); bottom: var(--foot); height: var(--low, 80px) } .sh-rest { visibility: hidden }
-  .sh { z-index: 5; overflow: hidden; left: calc(var(--rl) + (var(--ol) - var(--rl)) * var(--dock)); width: calc(var(--rw) + (var(--ow) - var(--rw)) * var(--dock)); bottom: calc(var(--foot) + (var(--of) - var(--foot)) * var(--dock)); height: calc(var(--low, 80px) + (var(--tall, 500px) - var(--low, 80px)) * var(--p)); border-radius: 26px 26px calc(26px * (1 - var(--dock))) calc(26px * (1 - var(--dock))); background: color-mix(in srgb, var(--solid) calc(86% + 8% * var(--p)), transparent) }
+  .sh { z-index: 5; overflow: hidden; height: calc(var(--low, 80px) + (var(--tray, 312px) - var(--low, 80px)) * min(1, var(--p)) + (var(--all, 490px) - var(--tray, 312px)) * max(0, var(--p) - 1)); border-radius: 26px; background: color-mix(in srgb, var(--solid) calc(86% + 6% * min(1, var(--p))), transparent); font-size: 15px; line-height: 20px; touch-action: pan-x }
   .sh-grip { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: light-dark(rgb(23 24 26 / .22), rgb(255 255 255 / .28)); pointer-events: none }
-  .sh-card { position: absolute; top: 0; left: 0; width: var(--rw); display: flex; align-items: center; gap: 8px; padding: 18px 14px 14px 20px; touch-action: none; opacity: calc(1 - 3 * var(--p)) }
-  .sh-name { flex: 1; min-width: 0 } .sh-name > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .sh-name strong { font-size: 22px; line-height: 27px; font-weight: 650; letter-spacing: -.02em } .sh-name span { margin-top: 1px; font-size: 15px; line-height: 20px; color: var(--dim) }
-  .sh-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: inherit; transition: scale .12s var(--out) } .sh-round:active, .sh-more:active { scale: .94 } .sh-round svg { width: 22px; height: 22px; stroke-width: 1.25 }
+  /* The first row stays where it is, whatever opens under it. */
+  .sh-head { display: flex; align-items: center; gap: 8px; padding: 18px 14px 14px 20px; touch-action: none }
+  .sh-name { flex: 1; min-width: 0; overflow: hidden } .sh-name > span, .sh-name > span > * { display: block } .sh-name strong { font-size: 22px; line-height: 27px; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .sh-name small { margin-top: 1px; font-size: 15px; line-height: 20px; color: var(--dim); text-wrap: balance }
+  .sh-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: inherit; transition: scale .12s var(--out), background-color .15s, color .15s } .sh-round:active, .sh-more:active { scale: .94 } .sh-round svg { width: 22px; height: 22px; stroke-width: 1.25 }
+  .sh-round[aria-expanded=true] { background: var(--ink); color: var(--solid) }
   .sh-more { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: var(--right); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 2px rgb(10 14 24 / .1), 0 10px 32px rgb(10 14 24 / .2); transition: scale .12s var(--out) } .sh-more svg { width: 20px; height: 20px }
   #restore { right: var(--right) }
 
-  .sh-full { position: absolute; top: 0; left: 50%; width: var(--ow); height: var(--tall, 500px); translate: -50%; display: flex; flex-direction: column; opacity: calc(2.5 * var(--p) - .6); font-size: 15px; line-height: 20px }
-  .sh-head { flex: none; padding: 20px 16px 10px; touch-action: none } .sh-head .seg { padding: 3px; border-radius: 14px; background: var(--fill) } .sh-head .seg button { flex: 1; height: 44px; padding: 0; border-radius: 11px; text-align: center } .sh-head .seg .mark { inset-block: 3px; left: 0; border-radius: 11px } .sh-head [aria-checked=true] { font-weight: 600 }
-  .sh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)) }
-  .sh-body h2 { display: flex; justify-content: space-between; padding: 6px 2px 7px; font-size: 13px; line-height: 18px; color: var(--dim) } .sh-body h2 strong { font-weight: 600; color: var(--ink) }
-  .sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-bottom: 6px } .sh-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px }
-  .sh-grid .thumb { aspect-ratio: auto; height: 60px; border-radius: 12px } .sh-grid.two .thumb { height: 78px } .sh-grid .tile .name { padding: 6px 0 0; font-size: 13px; line-height: 18px; text-align: center; letter-spacing: -.01em } .sh-grid .wide { grid-column: span 2 }
-  .sh-tray { grid-column: 1 / -1; display: grid; grid-template-rows: 1fr; margin: 1px 0 4px } .sh-tray.new { animation: unfold .34s var(--out) } .sh-tray > div { position: relative; min-height: 0; overflow: hidden; padding-top: 7px }
-  .sh-tray > div::before { content: ''; position: absolute; top: 0; left: calc(var(--x) - 8px); width: 16px; height: 7px; background: var(--fill); clip-path: polygon(50% 0, 100% 100%, 0 100%) }
-  .sh-kinds { padding: 11px 10px 12px; border-radius: 16px; background: var(--fill) } .sh-kinds h3 { padding: 0 4px 7px; font-size: 13px; line-height: 18px; font-weight: 600 } .sh-kinds p { padding: 8px 4px 0; font-size: 13px; line-height: 17px; color: var(--dim); text-wrap: pretty } .sh-kinds .sh-none { padding: 0 4px } .sh-kinds > h3:not(:first-child) { padding-top: 14px }
-  .sh-species { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px } .sh-species button { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px; border-radius: 12px; font-size: 14px; line-height: 17px; transition: background-color .15s } .sh-species .thumb { flex: none; width: 52px; height: 38px; border-radius: 8px } .sh-species button > span:last-child { min-width: 0; overflow-wrap: break-word }
-  .sh-species [aria-checked=true] { background: var(--knob); box-shadow: 0 1px 3px rgb(10 14 24 / .16), 0 0 0 .5px rgb(10 14 24 / .08); font-weight: 600 }
-  .sh-vars { display: flex; flex-wrap: wrap; gap: 6px } .sh-vars button { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; box-shadow: inset 0 0 0 1px light-dark(rgb(20 22 28 / .2), rgb(255 255 255 / .24)); transition: background-color .15s, color .15s } .sh-vars svg { display: none; margin: 0 5px 0 -5px } .sh-vars [aria-checked=true] { background: var(--ink); color: var(--solid); box-shadow: none } .sh-vars [aria-checked=true] svg { display: block }
-  .sh-body .strip { height: 84px }
-  /* Every cloud fits in the sheet at once. The one on show says that it holds more. */
-  .sh-grid:not(.two) .thumb { height: 46px } .sh-grid:not(.two) .tile .name { padding-top: 5px; line-height: 17px } .sh-grid:not(.two) { padding-bottom: 4px }
-  .sh-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 8px } .sh-grid.four .tile .name { font-size: 12px; letter-spacing: -.02em; overflow: visible; margin-inline: -4px }
-  .tile[aria-expanded] .name::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 5px; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg } .tile[aria-expanded=true] .name::after { margin-bottom: 0; rotate: 225deg }
-  @media (max-width: 350px) { .sh-grid.four { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+  .sh-page { position: absolute; top: var(--low, 80px); left: 0; right: 0; padding-bottom: 10px; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s } .sh-page.on { opacity: 1; visibility: visible; transition: opacity .25s }
+  .sh-page h2 { font-size: 13px; line-height: 16px; color: var(--dim) }
+  .sh-row { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x } .sh-row::-webkit-scrollbar { display: none }
+  .sh-page .tile .thumb { aspect-ratio: auto; height: 52px; margin: 4px 4px 0; border-radius: 12px } .sh-page .tile .name { padding: 7px 0 0; font-size: 12px; line-height: 16px; letter-spacing: -.02em; text-align: center; overflow: visible } .sh-row .tile { flex: none; width: 88px }
+  /* Genera: large pictures with the name below, and their height above. */
+  .sh-genera { gap: 14px; padding: 0 12px; mask: linear-gradient(#000, #000) 0 18px / 100% 100% no-repeat, linear-gradient(90deg, #000 calc(100% - 144px), transparent calc(100% - 116px)) 0 0 / 100% 18px no-repeat } .sh-level h2 { position: sticky; left: 4px; width: max-content; padding: 0 4px 2px } .sh-level > div { display: flex; gap: 6px }
+  .sh-every { position: absolute; z-index: 1; top: -14px; right: 0; height: 44px; padding: 0 18px 0 20px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600 } .sh-every svg { width: 14px; height: 14px; rotate: 180deg }
+  /* Species, with small pictures, and varieties, in words, together on a ground of their own. */
+  .sh-kinds { margin: 10px 10px 0; padding: 8px 0 6px; border-radius: 17px; background: var(--fill); overflow: hidden } .sh-kinds .sh-row { padding: 0 8px } .sh-kinds p { align-self: center; padding: 0 6px; font-size: 13px; line-height: 17px; color: var(--dim); text-wrap: pretty }
+  .sh-species { gap: 4px; height: 48px } .sh-species button { flex: none; display: flex; align-items: center; gap: 9px; height: 48px; padding: 5px 13px 5px 5px; border-radius: 12px; font-size: 14px; white-space: nowrap; transition: background-color .15s } .sh-species .thumb { width: 52px; height: 38px; border-radius: 8px } .sh-species [aria-checked=true] { background: var(--knob); font-weight: 600 }
+  .sh-vars { height: 46px; align-items: center } .sh-vars button { flex: none; display: flex; align-items: center; height: 44px; padding: 0 3px } .sh-vars button span { height: 34px; padding: 0 13px; border-radius: 17px; font-size: 14px; line-height: 34px; box-shadow: inset 0 0 0 1px light-dark(rgb(20 22 28 / .2), rgb(255 255 255 / .24)); transition: background-color .15s, color .15s } .sh-vars [aria-checked=true] span { background: var(--ink); color: var(--solid); box-shadow: none }
+  /* Every cloud. */
+  .sh-all { padding: 0 14px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y } .sh-all h2 { display: flex; justify-content: space-between; padding: 9px 4px 2px } .sh-all h2:first-child { padding-top: 0 } .sh-all h2 strong { font-weight: 600; color: var(--ink) }
+  .sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px } .sh-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2px } .sh-grid.four .name { margin-inline: -4px; font-size: 11.5px } .sh-grid.wide { display: block; padding-top: 8px } .sh-grid.wide .tile { display: flex; align-items: center; gap: 12px; width: 100%; padding-bottom: 4px } .sh-grid.wide .thumb { flex: none; width: 82px } .sh-grid.wide .name { padding: 4px 0 0; font-size: 14px }
+  /* The light. */
+  .sh-page .strip { height: 72px; margin: 0 14px } .sh-page .strip p { position: absolute; left: 8px; top: 8px; padding: 3px 9px 4px; border-radius: 9px; font-size: 12px; line-height: 16px; color: #fff; background: rgb(12 22 42 / .42); pointer-events: none } .sh-lights { gap: 4px; padding: 8px 10px 4px }
+  @media (max-width: 350px) { .sh-name strong { font-size: 18px } .sh-head { gap: 6px; padding-left: 18px } }
   /* Words that must be read over any sky stand on a soft dark ground. */
   .scale { filter: none; background: rgb(12 22 42 / .42); border-radius: 10px; padding: 6px 8px 7px; translate: 8px 7px }
   .scale { transition: opacity .15s } #app:has(.meter.told) .scale { opacity: 0 }
-  .sh-means { white-space: pre-line } .sh-resume { right: calc(var(--right) + 52px) } .sh-resume[hidden] { display: none }
-  .sh-name span { white-space: normal; text-wrap: balance }
-  @media (max-width: 350px) { .sh-species { grid-template-columns: minmax(0, 1fr) } }
-  /* The list says what the part is while the sheet is up, so only the ring stays. */
+  .sh-resume { right: calc(var(--right) + 52px) } .sh-resume[hidden] { display: none }
+  /* The tray says what the part is while the sheet is up, so only the ring stays. */
   .sheeted .pointer :is(p, .line) { visibility: hidden }
   .credits { width: min(316px, 100vw - 36px); font-size: 15px; line-height: 20px } .menu.named kbd { display: none } .menu.named { width: 220px; font-size: 15px } .menu.named button { min-height: 46px; padding: 0 12px }
 
   .meter { right: calc(var(--right) + 10px) } .scale { right: calc(var(--right) + 40px) } body:not(.bare) :is(.scale, .meter) { bottom: calc(var(--foot) + var(--low, 80px) + 16px) } .sheeted :is(.scale, .meter) { visibility: hidden }
 }
-/* Sideways the sheet stands at the left, and the sky moves over to the right. */
+/* Sideways the open sheet fills the left side, and the sky moves over to the right. */
 @media (max-height: 480px) {
-  :root { --foot: calc(10px + env(safe-area-inset-bottom, 0px)); --card: 340px; --rl: var(--left); --ol: 0px; --ow: calc(368px + var(--left)) }
-  body:not(.bare) #view { top: -24px; transform: translateX(calc(var(--ow) / 2 * var(--move))) } #app { --move: clamp(0, (var(--p) - .9) * 10, 1) }
-  .sh { border-radius: 22px } .sheeted .sh { border-radius: 0 22px 22px 0 } .sh-head, .sh-body { padding-left: calc(var(--left) + 4px) } .sh-card { padding: 14px 10px 8px 18px } .sh-name strong { font-size: 18px; line-height: 22px } .sh-name span { margin: 0; font-size: 13px; line-height: 17px } .sh-round { width: 44px; height: 44px }
+  :root { --foot: calc(10px + env(safe-area-inset-bottom, 0px)); --card: 340px; --rl: var(--left); --ow: calc(368px + var(--left)) }
+  /* --dock: the card has let go of its margins. The sky moves once it is covered. */
+  #app { --dock: min(1, var(--p) * 5) } body:not(.bare) #view { top: -24px; transform: translateX(calc(var(--ow) / 2 * clamp(0, (var(--p) - .9) * 10, 1))) }
+  .sh { left: calc(var(--rl) * (1 - var(--dock))); width: calc(var(--rw) + (var(--ow) - var(--rw)) * var(--dock)); bottom: calc(var(--foot) * (1 - var(--dock))); border-radius: 22px } .sheeted .sh { border-radius: 0 22px 22px 0 }
+  .sh-head { padding: 14px 10px 8px calc(18px + (var(--left) - 8px) * var(--dock)) } .sh-page { width: var(--ow); right: auto; padding-left: calc(var(--left) - 8px) } .sh-all { padding-left: calc(var(--left) + 4px) } .sh-name strong { font-size: 18px; line-height: 22px } .sh-name small { margin: 0; font-size: 13px; line-height: 17px } .sh-round { width: 44px; height: 44px }
   .sheeted .pointer { display: none } .sheeted :is(.scale, .meter) { visibility: visible } body:not(.bare) :is(.scale, .meter) { bottom: calc(20px + env(safe-area-inset-bottom, 0px)) }
   .menu.named { display: grid; grid-template-columns: 1fr 1fr; width: 340px } .menu .rule { display: none }
   .peek.held { display: flex; width: 440px } .peek.held .photo { flex: none; width: 210px } .peek.held p { flex: 1; min-width: 0; padding: 4px 4px 0 14px }

@@ -1,123 +1,112 @@
 // The sheet: what a phone has instead of the dock. At rest it is a card with the name
-// of the cloud. Pulled up, or tapped, it holds every cloud with its species, and the
-// light. The sky moves out of its way and can still be turned.
-// --p says how far it is up, from 0 to 1. style.css draws everything from that.
+// of the cloud, and a swipe across it goes to the next one. Pulled up, or tapped, a short
+// tray opens under the name, with the genera and the species of the one on show. Pulled
+// up again, it shows every cloud. The light opens in the same place. The camera keeps the
+// cloud in the part that is left, and the sky can still be turned.
+// --p says how far it is up: 0 at rest, 1 with the tray and 2 with every cloud. style.css
+// draws everything from that.
 import {api, FEATURES, genera, genusOf, LEVELS, lighting, lightName} from './core.mjs'
-import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, pop, say, segmented, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
+import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, pop, say, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
 import {atlasButton} from './atlas.mjs'
 import {cover, short} from './screen.mjs'
 
 const REACH = {High: '5 to 13 km', Middle: '2 to 7 km', Low: '0 to 2 km'}   // the Atlas, temperate latitudes
 const cap = s => s[0].toUpperCase() + s.slice(1)
 
-// ---- The two pages -----------------------------------------------------------------
-// Every genus as a picture. The one on show has a tray under its row, with a notch that
-// points up at it, and there are its species and varieties.
-function cloudPage(onEnd, body) {
-  const root = el('<div></div>'), tiles = new Map()
-  const all = ALL.map(c => ({...c, level: REACH[c.level] ? c.level : 'Low'}))
-  for (const [level] of LEVELS) {
-    const grid = el(`<div class="sh-grid" role="radiogroup" aria-label="${level} clouds"></div>`)
-    for (const c of all.filter(c => c.level === level)) { const b = tile(c, onEnd, () => kinds().genus === c.id); tiles.set(c.id, b); grid.append(b) }
-    if (level === 'Low') { grid.classList.add('four'); grid.lastChild.classList.add('wide') }
-    root.append(el(`<h2><strong>${level}</strong><span>${REACH[level]}</span></h2>`), grid)
+// ---- Every cloud and every species -------------------------------------------------
+const CLOUDS = ALL.map(c => REACH[c.level] ? c : {...c, level: 'Features', name: 'Features'}), GROUPS = [...LEVELS.map(([level]) => level), 'Features']
+// A few clouds have a scene besides, such as the supercell, which is not a species.
+const isSpecies = x => !!(x.look.species || x.look.example)
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+// The next one along, for a swipe: through the species of a genus, then on to the next genus.
+function step(by) {
+  const now = kinds(), all = CLOUDS.flatMap(c => { const {species} = kinds(c.look.example ? c.look : {...c.look, varieties: []}); return species.length ? species.map(x => ({genus: c.id, ...x})) : [{genus: c.id, look: c.look}] })
+  const on = now.species.find(x => x.on)?.id, i = all.findIndex(x => x.genus === now.genus && x.id === on)
+  const {genus, look} = all.at((i + by) % all.length)
+  if (look.example) api.pickExample(look.example)
+  else if (look.species && genus === now.genus) api.pickSpecies(look.species)
+  else api.set({species: undefined, varieties: [], ...look})
+}
+
+// ---- The pages ---------------------------------------------------------------------
+// Brings one of a row to its middle.
+function centre(b, now) {
+  const row = b.closest('.sh-row'), r = row.getBoundingClientRect(), o = b.getBoundingClientRect()
+  row.scrollBy({left: o.left + o.width / 2 - r.left - r.width / 2, behavior: now || calm.matches ? 'auto' : 'smooth'})
+}
+// The tray: the genera in a row, and under them the species and varieties of the one on
+// show. It keeps its height, so nothing moves from under the finger.
+function trayPage(onEnd, showAll) {
+  const root = el(`<div class="sh-page"><button class="sh-every">All clouds${GLYPH.down}</button><div class="sh-row sh-genera" role="radiogroup" aria-label="Clouds"></div>
+    <div class="sh-kinds"><div class="sh-row sh-species" role="radiogroup"></div><div class="sh-row sh-vars" role="group" aria-label="Varieties"></div></div></div>`)
+  const [every, genera_, kinds_] = root.children, [species, vars] = kinds_.children, tiles = new Map()
+  every.onclick = showAll
+  for (const level of GROUPS) {
+    const group = el(`<div class="sh-level"><h2>${level === 'Features' ? '&nbsp;' : level}</h2><div></div></div>`)
+    for (const c of CLOUDS.filter(c => c.level === level)) { const b = tile(c, onEnd, () => kinds().genus === c.id); tiles.set(c.id, b); group.lastChild.append(b) }
+    genera_.append(group)
   }
-  let tray, genus, shown, ends = [], opened = !!api.state.example
+  for (const row of [genera_, species, vars]) arrows(row)
+  let genus, picked, offered, ends = []
   const clear = () => { ends.forEach(f => f()); ends = [] }
   onEnd(clear)
   const update = () => {
-    const k = kinds(), b = tiles.get(k.genus), key = k.varieties.map(v => v.id).join()
-    // The page opens with every cloud in view and no tray. Another cloud, or a tap on
-    // the one on show, opens it.
-    if (genus !== k.genus && genus) opened = true
-    for (const [id, t] of tiles) if (id === k.genus) t.setAttribute('aria-expanded', opened); else t.removeAttribute('aria-expanded')
-    if (!opened) { genus = k.genus; tray?.remove(); tray = null; clear(); return }
-    if (genus !== k.genus || !tray) {
-      const first = !genus
-      const was = b.getBoundingClientRect().top
-      tray?.remove(); clear(); shown = null
-      tray = el('<div class="sh-tray"><div><div class="sh-kinds"></div></div></div>')
-      // After the last picture in the same row.
-      let last = b
-      while (last.nextElementSibling?.offsetTop === b.offsetTop) last = last.nextElementSibling
-      last.after(tray); tray.style.setProperty('--x', `${b.offsetLeft + b.offsetWidth / 2 - b.parentNode.offsetLeft}px`)
-      genus = k.genus
-      // What the finger is on stays under it, though a tray above has gone.
-      body.scrollTop += b.getBoundingClientRect().top - was; tray.classList.toggle('new', !first)
-      queueMicrotask(() => bring(b, first))
+    const k = kinds(), first = !genus, name = CLOUDS.find(c => c.id === k.genus).name
+    if (genus !== k.genus) {
+      genus = k.genus; picked = undefined; clear()
+      species.setAttribute('aria-label', k.genus === 'supp' ? 'Features and accessory clouds' : `Species of ${name.toLowerCase()}`)
+      species.replaceChildren(...k.species.map(x => {
+        const b = el(`<button role="radio"><span>${x.name}</span></button>`)
+        b.prepend(thumb(x.look, f => ends.push(f))); b.dataset.id = x.id
+        b.onclick = () => kinds().species.find(n => n.id === x.id)?.run()
+        return b
+      }))
+      if (!k.species.length) species.append(el(`<p>${name} has no species</p>`))
+      species.scrollLeft = 0; centre(tiles.get(genus), first)
     }
-    if (shown !== key) { shown = key; clear(); tray.firstChild.firstChild.replaceChildren(...lists(k, f => ends.push(f))) }
-  }
-  // The genus and its tray come into view together, or as much of the tray as fits.
-  // On opening, a feature further down its list comes into view too.
-  const bring = (b, first) => {
-    if (!tray?.isConnected) return
-    const r = body.getBoundingClientRect(), top = b.getBoundingClientRect().top - r.top - 8
-    const over = tray.getBoundingClientRect().top - r.top + tray.firstChild.scrollHeight + 14 - body.clientHeight
-    let by = Math.min(top, Math.max(over, Math.min(0, top)))
-    const on = first && tray.querySelector('[aria-checked=true]')
-    if (on) by = Math.max(by, on.getBoundingClientRect().bottom - r.top + 12 - body.clientHeight)
-    if (first || calm.matches) { body.scrollTop += by; return }
-    // Along with the tray as it unfolds, which makes the room to scroll. A finger stops it.
-    const from = body.scrollTop, start = performance.now(), mine = tray
-    let held = false
-    body.addEventListener('touchstart', () => held = true, {once: true, passive: true})
-    const step = t => {
-      if (held || mine !== tray || !mine.isConnected) return
-      const k = Math.min(1, Math.max(0, t - start) / 360)
-      body.scrollTop = from + by * (1 - (1 - k) ** 4)
-      if (k < 1) requestAnimationFrame(step)
+    const on = k.species.find(x => x.on)
+    if (picked !== on?.id) {
+      picked = on?.id
+      for (const b of species.querySelectorAll('button')) { const it = b.dataset.id === picked; b.setAttribute('aria-checked', it); if (it) centre(b, first) }
     }
-    requestAnimationFrame(step)
+    const offer = `${genus} ${k.varieties.length ? k.varieties.map(v => v.id) : picked}`
+    if (offered !== offer) {
+      offered = offer; vars.scrollLeft = 0
+      vars.replaceChildren(...k.varieties.map(v => {
+        const b = el(`<button role="checkbox"><span>${v.name}</span></button>`)
+        b.dataset.id = v.id; b.onclick = () => api.toggleVariety(v.id)
+        return b
+      }))
+      if (!k.varieties.length) vars.append(el(`<p>${api.state.example ? on.form : 'No varieties'}</p>`))
+    }
+    for (const b of vars.querySelectorAll('button')) b.setAttribute('aria-checked', !!k.varieties.find(v => v.id === b.dataset.id)?.on)
   }
-  for (const [id, b] of tiles) { const go = b.onclick; b.onclick = () => { if (kinds().genus === id) { opened = !opened; update() } else go() } }
   root.ready = () => { update(); onEnd(api.watch(update)) }
   return root
 }
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
-// A few clouds have a scene besides, such as the supercell, which is not a species.
-const isSpecies = x => !!(x.look.species || x.look.example)
-// Species are one of a kind, each with a picture. Varieties are words that switch on and off.
-function lists(k, onEnd) {
-  const s = api.state, name = s.example ? '' : genera[k.genus].name, out = []
-  const group = (title, items, role, cls, make) => {
-    const box = el(`<div class="${cls}" role="${role === 'radio' ? 'radiogroup' : 'group'}" aria-label="${title}"></div>`)
-    const read = () => { const n = kinds(); return [...n.species, ...n.varieties] }
-    for (const x of items) {
-      const b = el(`<button role="${role}">${make ? '' : GLYPH.check}<span>${x.name}</span></button>`)
-      if (make) b.prepend(thumb(x.look, onEnd))
-      b.onclick = () => read().find(n => n.id === x.id)?.run()
-      const mark = () => b.setAttribute('aria-checked', !!read().find(n => n.id === x.id)?.on); mark(); onEnd(api.watch(mark))
-      box.append(b)
-    }
-    arrows(box); out.push(el(`<h3>${title}</h3>`), box)
+// Every cloud at once, by height. A pick goes back to the tray, with its species.
+function allPage(onEnd, picked) {
+  const root = el('<div class="sh-page sh-all"></div>')
+  for (const level of GROUPS) {
+    const grid = el(`<div class="sh-grid" role="radiogroup" aria-label="${level === 'Features' ? level : `${level} clouds`}"></div>`)
+    for (const c of CLOUDS.filter(c => c.level === level)) { const b = tile(c, onEnd, () => kinds().genus === c.id), go = b.onclick; b.onclick = () => { go(); picked() }; grid.append(b) }
+    if (level === 'Low') grid.classList.add('four')
+    if (level === 'Features') grid.classList.add('wide'); else root.append(el(`<h2><strong>${level}</strong><span>${REACH[level]}</span></h2>`))
+    arrows(grid); root.append(grid)
   }
-  const species = k.species.filter(isSpecies), scenes = k.species.filter(x => !isSpecies(x))
-  if (species.length) {
-    group(s.example ? 'Features and accessory clouds' : `Species of ${name.toLowerCase()}`, species, 'radio', 'sh-species', true)
-    const form = el('<p></p>'), tell = () => { say(form, kinds().species.find(x => x.on && isSpecies(x))?.form ?? ''); form.hidden = !form.textContent }; tell(); onEnd(api.watch(tell)); out.push(form)
-  } else out.push(el(`<p class="sh-none">${name} has no species${k.varieties.length ? '' : ' or varieties'}.</p>`))
-  if (scenes.length) group(scenes.length > 1 ? 'Scenes' : 'Scene', scenes, 'radio', 'sh-species', true)
-  if (k.varieties.length) {
-    group('Varieties', k.varieties, 'checkbox', 'sh-vars', false)
-    // What each chosen one means, brought into view when it is picked.
-    const box = out.at(-1), form = el('<p class="sh-means" aria-live="polite"></p>')
-    const tell = () => { say(form, kinds().varieties.filter(v => v.on).map(v => `${v.name}: ${v.form[0].toLowerCase()}${v.form.slice(1)}`).join('\n')); form.hidden = !form.textContent }
-    tell(); onEnd(api.watch(tell)); out.push(form)
-    box.addEventListener('click', () => form.hidden || form.scrollIntoView({block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth'}))
-  }
-  return out
-}
-function lightPage(onEnd) {
-  const root = el('<div><div class="sh-grid two" role="radiogroup" aria-label="Light"></div></div>')
-  const what = el('<h2><strong></strong><span>Drag to move it</span></h2>'), tell = () => say(what.firstChild, api.state.lighting === 'moon' ? 'Moon' : 'Sun')
-  tell(); onEnd(api.watch(tell)); root.prepend(what, skyStrip(onEnd))
-  // Always a cumulus: a grey layer looks much the same in every light.
-  const look = lighting => ({cloud: 'cumulus', species: 'humilis', lighting})
-  for (const id of Object.keys(lighting)) root.lastChild.append(tile({name: lightName(id), look: () => look(id), run: () => api.set({lighting: id})}, onEnd, () => api.state.lighting === id))
   return root
 }
-const PAGES = {clouds: ['Clouds', cloudPage], light: ['Light', lightPage]}
+function lightPage(onEnd) {
+  const root = el('<div class="sh-page"><div class="sh-row sh-lights" role="radiogroup" aria-label="Light"></div></div>'), row = root.firstChild
+  const strip = skyStrip(onEnd), what = el('<p></p>'), tell = () => say(what, `Drag the ${api.state.lighting === 'moon' ? 'moon' : 'sun'}`)
+  tell(); onEnd(api.watch(tell)); strip.append(what); root.prepend(strip)
+  // Always a cumulus: a grey layer looks much the same in every light.
+  const look = lighting => ({cloud: 'cumulus', species: 'humilis', lighting})
+  for (const id of Object.keys(lighting)) { const b = tile({name: lightName(id), look: () => look(id), run: () => { api.set({lighting: id}); centre(b) }}, onEnd, () => api.state.lighting === id); row.append(b) }
+  arrows(row)
+  root.ready = () => centre(row.querySelector('[aria-checked=true]'), true)
+  return root
+}
 
 // What the card says: the cloud, and its species with any varieties.
 function words() {
@@ -129,14 +118,12 @@ function words() {
   return [name, s.varieties.length ? cap([type, varietyNames()].join(', ').toLowerCase()) : cap(type)]
 }
 
+const HINTED = 'cloud-field-guide-swipe'
 export function mountSheet(root) {
   const app = document.querySelector('#app')
   const sheet = el(`<section class="sh panel" aria-label="Clouds and light">
-    <div class="sh-card"><button class="sh-name" aria-expanded="false"><strong></strong><span></span></button><button class="sh-round sh-light" aria-label="Light"></button></div>
-    <div class="sh-full"><div class="sh-head"></div><div class="sh-body"></div></div><i class="sh-grip"></i></section>`)
-  const card = sheet.querySelector('.sh-card'), full = sheet.querySelector('.sh-full'), head = sheet.querySelector('.sh-head'), body = sheet.querySelector('.sh-body')
-  const name = sheet.querySelector('.sh-name'), light = sheet.querySelector('.sh-light')
-  const seg = segmented('Show'); head.append(seg)
+    <div class="sh-head"><button class="sh-name" aria-expanded="false"><span><strong></strong><small></small></span></button><button class="sh-round sh-light" aria-label="Light" aria-expanded="false"></button></div><i class="sh-grip"></i></section>`)
+  const head = sheet.firstElementChild, name = head.querySelector('.sh-name'), light = head.querySelector('.sh-light'), [words_] = name.children
   const atlas = atlasButton(true); atlas.classList.remove('panel'); atlas.classList.add('sh-round'); light.before(atlas)
   // An iPhone has no full screen for pages.
   const names = ['shuffle', 'pause', 'reset', 'measure', 'still', ...document.fullscreenEnabled ? ['full'] : [], 'hide', 'credits']
@@ -148,43 +135,58 @@ export function mountSheet(root) {
   // Where the card rests, for the framing of the cloud, whatever the sheet is doing.
   root.append(more, resume, el('<i class="sh-rest"></i>'), sheet)
 
-  // ---- Pages: only the one on show exists ---------------------------------------------
-  let tall = 400, low = 80, page, ends = [], open = false
+  // ---- Pages: only what is on show exists, the clouds or the light ---------------------
+  // `stop` is where the sheet stands: rest, tray, all or light.
+  let stop = 'rest', made = {}, ends = []
+  const open = () => stop !== 'rest'
   const show = id => {
-    if (page !== id) {
-      page = id; ends.forEach(f => f()); ends = []
-      const made = PAGES[id][1](f => ends.push(f), body)
-      body.replaceChildren(made); body.scrollTop = 0; made.ready?.()
+    if (!made[id]) {
+      ends.forEach(f => f()); ends = []; Object.values(made).forEach(p => p.remove())
+      const onEnd = f => ends.push(f)
+      made = id === 'light' ? {light: lightPage(onEnd)} : {tray: trayPage(onEnd, () => settle('all')), all: allPage(onEnd, () => settle('tray'))}
+      head.after(...Object.values(made))
+      if (made.all) pullList(made.all)
+      for (const p of Object.values(made)) p.ready?.()
+      measure()
     }
-    seg.fill(Object.entries(PAGES).map(([id, [name]]) => ({id, name, form: name, on: id === page, run: () => show(id)})))
+    face(id)
   }
+  const face = id => { for (const [n, p] of Object.entries(made)) { p.classList.toggle('on', n === id); p.inert = n !== id } }
 
   // ---- Up and down ------------------------------------------------------------------
-  let moved = 0
-  const at = p => { moved = performance.now(); app.style.setProperty('--p', p) }
+  let moved = 0, last = 0
+  const tall = {rest: 80, tray: 312, light: 260, all: 490}   // px, as measured once they exist
+  const at = p => { if (p !== last) moved = performance.now(); last = p; app.style.setProperty('--p', p) }
+  // How far up a height is, and back.
+  const part = h => h <= tall.tray ? (h - tall.rest) / (tall.tray - tall.rest) : 1 + (h - tall.tray) / Math.max(1, tall.all - tall.tray)
   // Read from the page only while the sheet moves. The camera goes along with it, finger
-  // or spring, over the same stretch as the sky (--move in style.css).
+  // or spring.
   cover.up = () => {
-    if (performance.now() - moved > 900 && !pull?.on) return open ? 1 : 0
-    return Math.max(0, Math.min(1, (parseFloat(getComputedStyle(app).getPropertyValue('--p')) - .2) / .8)) || 0
+    if (performance.now() - moved > 900 && !pull?.on) return Math.min(1, last)
+    return Math.max(0, Math.min(1, parseFloat(getComputedStyle(app).getPropertyValue('--p')))) || 0
   }
   const measure = () => {
-    const h = app.clientHeight
-    tall = short.matches ? h : Math.min(580, Math.round(h * .62)); low = card.offsetHeight
-    app.style.setProperty('--tall', `${tall}px`); app.style.setProperty('--low', `${low}px`)
-    // The sky moves so that what was in the middle of the free part stays there.
-    const free = h - low - 14, lift = short.matches ? 0 : Math.round((free - (h - tall)) / 2 * .8)
-    app.style.setProperty('--rise', `${lift}px`)
-    // The camera frames the cloud for what is left above the open sheet.
+    const h = app.clientHeight, foot = h - root.querySelector('.sh-rest').getBoundingClientRect().bottom + app.getBoundingClientRect().top
+    tall.rest = head.offsetHeight
+    // Sideways the sheet is as high as the screen, and so there is one height only.
+    if (short.matches) tall.tray = tall.light = tall.all = h
+    else {
+      if (made.tray) tall.tray = tall.rest + made.tray.offsetHeight
+      if (made.light) tall.light = Math.min(tall.tray, tall.rest + made.light.offsetHeight)
+      if (made.all) { made.all.style.maxHeight = ''; tall.all = Math.max(tall.tray, Math.min(h - foot - 68, tall.rest + made.all.scrollHeight)) }
+    }
+    if (made.all) made.all.style.maxHeight = `${tall.all - tall.rest}px`
+    app.style.setProperty('--low', `${tall.rest}px`); app.style.setProperty('--tray', `${tall.tray}px`); app.style.setProperty('--all', `${tall.all}px`)
+    // The camera frames the cloud for what is left above the tray.
     const view = document.querySelector('#view').offsetTop
-    cover.free = short.matches ? null : [16 - view + lift, h - tall - 10 - view + lift]
-    tell()
+    cover.free = short.matches ? null : [16 - view, h - foot - tall.tray - 10 - view]
+    if (open() && !pull?.on) at(part(tall[stop]))
+    tell(foot)
   }
-  const tell = () => {
-    const lift = open ? parseFloat(app.style.getPropertyValue('--rise')) : 0, view = document.querySelector('#view').offsetTop
-    cover.lift = lift
-    // On a phone, words on the sky keep in the part that is left.
-    cover.edges = lift ? [more.getBoundingClientRect().bottom + 8 - view + lift, app.clientHeight - tall - 12 - view + lift] : null
+  // On a phone, words on the sky keep in the part that is left.
+  const tell = foot => {
+    const view = document.querySelector('#view').offsetTop
+    cover.edges = open() && !short.matches ? [more.offsetTop + more.offsetHeight + 8 - view, app.clientHeight - foot - tall[stop] - 12 - view] : null
   }
   // Going back closes the sheet, so an open sheet is a step in the history. Whatever was
   // chosen meanwhile stays in the address.
@@ -193,86 +195,130 @@ export function mountSheet(root) {
   const stepOut = () => { if (history.state?.sheet && !leaving) { leaving = true; history.back() } }
   addEventListener('popstate', () => {
     history.replaceState({...history.state, picked}, '', link || location.pathname)
-    if (leaving) { leaving = false; if (open) stepIn() }
-    else if (open && !history.state?.sheet) { closePop(); rest() }
-    else if (!open) stepOut()
+    if (leaving) { leaving = false; if (open()) stepIn() }
+    else if (open() && !history.state?.sheet) { closePop(); rest() }
+    else if (!open()) stepOut()
   })
   stepOut()   // reloaded with the sheet up
-  const settle = on => {
-    if (on && !open && !leaving) stepIn()
-    if (!on && open) stepOut()
-    open = on; at(on ? 1 : 0)
-    document.body.classList.toggle('sheeted', on); name.setAttribute('aria-expanded', on)
-    full.inert = !on; card.inert = on; tell()
-    if (on) seg.settle()
+  const settle = to => {
+    if (to !== 'rest' && !open() && !leaving) stepIn()
+    if (to === 'rest' && open()) stepOut()
+    if (to !== 'rest') show(to)
+    stop = to; measure(); at(part(tall[to]))
+    if (to === 'rest') face()
+    document.body.classList.toggle('sheeted', open())
+    name.setAttribute('aria-expanded', to === 'tray' || to === 'all'); light.setAttribute('aria-expanded', to === 'light')
   }
-  const raise = id => { closePop(); measure(); show(id); settle(true) }
-  const rest = () => { if (sheet.contains(document.activeElement)) document.activeElement.blur(); settle(false) }
-  name.onclick = () => raise('clouds')
-  light.onclick = () => raise('light')
+  const rest = () => { for (const p of Object.values(made)) if (p.contains(document.activeElement)) document.activeElement.blur(); settle('rest') }
+  const toggle = (id, on) => { closePop(); if (on) rest(); else settle(id) }
+  name.onclick = () => toggle('tray', stop === 'tray' || stop === 'all')
+  light.onclick = () => toggle('light', stop === 'light')
+  name.addEventListener('keydown', e => { const by = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (by) { e.preventDefault(); step(by) } })
+
+  // A swipe across the name: it leaves on one side and the next comes in from the other.
+  const swipe = by => {
+    try { localStorage.setItem(HINTED, 'yes') } catch {}
+    closePop()
+    if (calm.matches) { words_.style.transform = ''; return step(by) }
+    words_.animate({transform: [words_.style.transform || 'none', `translateX(${-70 * by}px)`], opacity: [1, 0]}, {duration: 110, easing: 'ease-in'}).onfinish = () => {
+      words_.style.transform = ''; step(by)
+      words_.animate({transform: [`translateX(${50 * by}px)`, 'none'], opacity: [0, 1]}, {duration: 280, easing: 'cubic-bezier(.23, 1, .32, 1)'})
+    }
+  }
 
   // A pull moves the sheet with the finger, and a flick sends it on its way.
   let pull = null, pulled = 0
-  const start = (y, time) => pull = {y, from: open ? 1 : 0, last: y, time, speed: 0, on: false}
-  const move = (y, now) => {
+  const start = (e, x, y) => pull = {x, y, h: tall[stop], last: y, time: e.timeStamp, speed: 0, on: false, side: head.contains(e.target), row: e.target.closest('.sh-row')}
+  const move = (x, y, now) => {
+    const dx = x - pull.x
     if (!pull.on) {
-      if (Math.abs(y - pull.y) < 6) return false
-      pull.on = true; pull.y += y > pull.y ? 6 : -6
-      if (!open) show('clouds')
-      closePop(); measure(); app.classList.add('pulled')
+      const dy = y - pull.y
+      if (Math.hypot(dx, dy) < 7) return false
+      if (Math.abs(dx) > Math.abs(dy)) { if (!pull.side) { pull = null; return false } pull.on = 'x' }
+      else {
+        pull.on = 'y'; pull.y += dy > 0 ? 7 : -7
+        if (!open()) show('tray')
+        measure(); pull.h = tall[stop]; app.classList.add('pulled')
+      }
+      closePop()
     }
+    if (pull.on === 'x') { pull.dx = dx; words_.style.transform = `translateX(${dx * .6}px)`; return true }
     const dt = Math.max(1, now - pull.time)
     const speed = (y - pull.last) / dt; pull.speed = pull.speed ? .6 * speed + .4 * pull.speed : speed; pull.last = y; pull.time = now
-    const p = pull.from - (y - pull.y) / (tall - low)
-    at(pull.p = p > 1 ? 1 + Math.min(.03, (p - 1) * .15) : Math.max(0, p))
+    const top = stop === 'light' ? tall.light : tall.all, h = pull.h + pull.y - y
+    pull.now = h > top ? top + Math.min(12, (h - top) * .15) : Math.max(tall.rest, h); at(part(pull.now))
+    if (made.tray && !short.matches) face(pull.now > (tall.tray + tall.all) / 2 ? 'all' : 'tray')
     return true
   }
   const drop = e => {
     const was = pull; pull = null
     if (!was?.on) return
     pulled = performance.now(); app.classList.remove('pulled')
-    // Held still at the end, it is not a flick. Then a third of the way is enough.
+    if (was.on === 'x') {
+      if (/cancel/.test(e.type) || Math.abs(was.dx) < 36) words_.style.transform = ''; else swipe(was.dx < 0 ? 1 : -1)
+      return
+    }
+    const stops = stop === 'light' ? ['rest', 'light'] : short.matches ? ['rest', stop === 'all' ? 'all' : 'tray'] : ['rest', 'tray', 'all']
+    // Held still at the end, it is not a flick. Then it goes to the nearest.
     const speed = e.timeStamp - was.time > 80 ? 0 : was.speed
-    settle(Math.abs(speed) > .25 ? speed < 0 : was.p > (was.from ? .7 : .3))
+    const near = stops.reduce((a, b) => Math.abs(tall[b] - was.now) < Math.abs(tall[a] - was.now) ? b : a)
+    settle((speed < -.25 ? stops.find(s => tall[s] > was.now) : speed > .25 ? stops.findLast(s => tall[s] < was.now) : near) ?? near)
   }
-  for (const part of [card, head]) {
-    part.addEventListener('pointerdown', e => { if (e.isPrimary && !e.button) start(e.clientY, e.timeStamp) })
-    part.addEventListener('pointermove', e => { if (pull && e.buttons && move(e.clientY, e.timeStamp) && !part.hasPointerCapture(e.pointerId)) part.setPointerCapture(e.pointerId) })
-    for (const end of ['pointerup', 'pointercancel']) part.addEventListener(end, drop)
-    // The end of a pull is not a tap on whatever the finger was on.
-    part.addEventListener('click', e => { if (performance.now() - pulled < 80) { e.stopPropagation(); e.preventDefault() } }, true)
-  }
+  // Rows scroll sideways by themselves, so only a pull up or down comes here. The sun has
+  // its own finger, and the list of every cloud its own rule, below.
+  sheet.addEventListener('pointerdown', e => { if (e.isPrimary && !e.button && !e.target.closest('.strip, .sh-all')) start(e, e.clientX, e.clientY) })
+  sheet.addEventListener('pointermove', e => { if (pull && !pull.touch && e.buttons && move(e.clientX, e.clientY, e.timeStamp) && !sheet.hasPointerCapture(e.pointerId)) sheet.setPointerCapture(e.pointerId) })
+  for (const end of ['pointerup', 'pointercancel']) sheet.addEventListener(end, e => { if (!pull?.touch) drop(e) })
+  // The end of a pull is not a tap on whatever the finger was on.
+  sheet.addEventListener('click', e => { if (performance.now() - pulled < 80) { e.stopPropagation(); e.preventDefault() } }, true)
   // A list at its top hands the finger over to the sheet.
-  body.addEventListener('touchstart', e => { pull = null; if (e.touches.length === 1 && body.scrollTop <= 0 && !e.target.closest('.strip')) { const t = e.touches[0]; start(t.clientY, e.timeStamp); pull.x = t.clientX } }, {passive: true})
-  body.addEventListener('touchmove', e => {
-    if (!pull) return
-    const t = e.touches[0]
-    if (!pull.on && (t.clientY < pull.y || Math.abs(t.clientX - pull.x) > Math.abs(t.clientY - pull.y))) { pull = null; return }
-    if (e.cancelable) e.preventDefault()
-    move(t.clientY, e.timeStamp)
-  }, {passive: false})
-  body.addEventListener('touchend', drop); body.addEventListener('touchcancel', drop)
+  function pullList(list) {
+    list.addEventListener('touchstart', e => { pull = null; if (e.touches.length === 1 && list.scrollTop <= 0) { const t = e.touches[0]; start(e, t.clientX, t.clientY); pull.touch = true } }, {passive: true})
+    list.addEventListener('touchmove', e => {
+      if (!pull) return
+      const t = e.touches[0]
+      if (!pull.on && t.clientY < pull.y) { pull = null; return }
+      if (e.cancelable) e.preventDefault()
+      move(t.clientX, t.clientY, e.timeStamp)
+    }, {passive: false})
+    list.addEventListener('touchend', drop); list.addEventListener('touchcancel', drop)
+  }
 
   // A tap on the sky puts the sheet away, unless it was on a cloud to go back to
   // (`refocus` in core.mjs). A drag still turns the cloud.
   const sky = document.querySelector('#sky')
   let touch
-  sky.addEventListener('pointerdown', e => touch = e.isPrimary && open ? [e.clientX, e.clientY, e.timeStamp] : null)
-  sky.addEventListener('pointerup', e => { if (touch && open && !e.defaultPrevented && Math.hypot(e.clientX - touch[0], e.clientY - touch[1]) < 8 && e.timeStamp - touch[2] < 400) rest() })
-  addEventListener('keydown', e => { if (e.key === 'Escape' && open && !document.querySelector('.pop:not(.gone)')) { rest(); name.focus({preventScroll: true}) } })
+  sky.addEventListener('pointerdown', e => touch = e.isPrimary && open() ? [e.clientX, e.clientY, e.timeStamp] : null)
+  sky.addEventListener('pointerup', e => { if (touch && open() && !e.defaultPrevented && Math.hypot(e.clientX - touch[0], e.clientY - touch[1]) < 8 && e.timeStamp - touch[2] < 400) rest() })
+  addEventListener('keydown', e => { if (e.key === 'Escape' && open() && !document.querySelector('.pop:not(.gone)')) { rest(); name.focus({preventScroll: true}) } })
 
   let lamp
   const update = () => {
     link = location.search; picked = history.state?.picked; resume.hidden = !api.paused
-    const [title, line] = words()
-    say(name.firstChild, title)
-    if (name.lastChild.textContent !== line) { say(name.lastChild, line); if (card.offsetHeight !== low) measure() }
+    const [title, line] = words(), [strong, small] = words_.children
+    say(strong, title)
+    if (small.textContent !== line) { say(small, line); if (head.offsetHeight !== tall.rest) measure() }
     const glow = lightName(api.state.lighting)
     if (lamp !== glow) { lamp = glow; light.setAttribute('aria-label', `Light, ${glow}`); light.innerHTML = api.state.lighting === 'moon' ? ICON.moon : ICON.sun }
   }
-  update(); api.watch(update); settle(false); measure()
+  update(); api.watch(update); settle('rest')
   document.fonts.ready.then(measure)
-  new ResizeObserver(measure).observe(app); new ResizeObserver(seg.settle).observe(seg)
+  new ResizeObserver(measure).observe(app)
   short.addEventListener('change', () => { closePop(); rest() })
-  return {rest: () => { rest(); cover.edges = null; cover.lift = 0; cover.free = null; cover.up = () => 0 }}
+  // On a first visit the name leans aside once, to show that it can be swiped.
+  let hinted = true
+  try { hinted = localStorage.getItem(HINTED) } catch {}
+  if (!hinted && !calm.matches) {
+    const look = new MutationObserver(() => {
+      if (!document.body.classList.contains('up')) return
+      look.disconnect()
+      setTimeout(() => {
+        if (open() || pull) return
+        try { localStorage.setItem(HINTED, 'yes') } catch {}
+        words_.animate({transform: ['none', 'translateX(-24px)', 'none']}, {duration: 900, easing: 'ease-in-out'})
+      }, 1800)
+    })
+    look.observe(document.body, {attributes: true, attributeFilter: ['class']})
+  }
+  return {rest: () => { rest(); cover.edges = null; cover.free = null; cover.up = () => 0 }}
 }

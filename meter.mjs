@@ -65,7 +65,7 @@ export function createTags(root) {
     const pair = [[a, trip.from, trip.tags[0]], [b, trip.to, trip.tags[1]]]
     if (named !== trip) {
       named = trip
-      over = root.parentNode.offsetTop - cover.lift   // the picture can start above the window
+      over = root.parentNode.offsetTop   // the picture can start above the window
       for (const [e, {state, alt}] of pair) {
         const size = alt.top - alt.base
         e.innerHTML = '<strong></strong><span></span>'

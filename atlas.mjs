@@ -48,7 +48,9 @@ export function atlasButton(phone) {
   if (phone) { b.setAttribute('role', 'button'); b.setAttribute('aria-expanded', false) }
   const place = () => {
     const r = b.getBoundingClientRect(), w = card.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2))
-    card.style.left = `${x}px`; card.style.bottom = `${innerHeight - (b.closest('.sh, .dk-bar') ?? b).getBoundingClientRect().top + 8}px`; card.style.transformOrigin = `${r.left + r.width / 2 - x}px 100%`
+    // Above the controls, or over them where there is no room.
+    const up = innerHeight - (b.closest('.sh, .dk-bar') ?? b).getBoundingClientRect().top + 8
+    card.style.left = `${x}px`; card.style.bottom = `${phone ? Math.max(10, Math.min(up, innerHeight - card.offsetHeight - 10)) : up}px`; card.style.transformOrigin = `${r.left + r.width / 2 - x}px 100%`
   }
   const fill = () => {
     say(name, shown.name); say(form, shown.form); form.hidden = !shown.form
