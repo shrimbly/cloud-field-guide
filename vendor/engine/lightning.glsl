@@ -9,8 +9,9 @@ float away(vec3 p,vec3 a,vec3 b){
   vec3 d=b-a;
   return length(p-a-d*sat(dot(p-a,d)/dot(d,d)));
 }
-// Light in dense cloud spreads by scattering, and fades with distance.
-float spread(float r){return exp(-.55*r)/(1.+.55*r*r);}
+// Light in dense cloud spreads by scattering, and fades with distance. A supercell
+// is a far bigger cloud, and its flashes are bigger with it.
+float spread(float r){r*=kind==6?.55:.75;return 1.25*exp(-.55*r)/(1.+.55*r*r);}
 void main(){
   vec2 uv=(2.*gl_FragCoord.xy-resolution)/resolution.y;
   uv=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*uv;

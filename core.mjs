@@ -326,13 +326,13 @@ function render(layer, at, pose, quality, scale, {edge = -1e4, torn = 0, front =
   layer.slab = slabOf(at.state, at.alt)
   layer.height = Math.max(0, eyeOf(pose)[1])
   layer.engine.draw(lit(at.state, 'viewer-sky', air.base, air.top, layer.height),
-    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, lightning: flicker(layer, at), ground: toScene([0, 0, 0], at)[1]})
+    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, lightning: flicker(layer), ground: toScene([0, 0, 0], at)[1]})
   return layer.canvas
 }
-// Storms have lightning while one is on show by itself, not on a journey, not in an
-// example that points something out, and never for someone who asked for less motion.
-function flicker(layer, {state: s}) {
-  const on = !trip && !calm.matches && !s.example
+// Storms have lightning while one is on show by itself, not on a journey, and never
+// for someone who asked for less motion.
+function flicker(layer) {
+  const on = !trip && !calm.matches
   return layer.flicker = clamp((layer.flicker ?? 0) + (on ? .1 : -.1), 0, calm.matches ? 0 : 1)
 }
 const mixed = (a, b, k) => ({base: a.base + (b.base - a.base) * k, top: a.top + (b.top - a.top) * k})

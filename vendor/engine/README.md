@@ -122,7 +122,7 @@ Use `frame(cloud, aspect)` for the authored view, or `orbit(target, distance, ya
 
 Cumulonimbus capillatus and the supercell can have lightning. It is off unless asked for: `renderer.draw(state, camera, seconds, {lightning: 1, ground: -1.2})`. The number is its strength, 0 to 1, and `ground` is the height a bolt ends at, in the units of the scene. `flashAt(cloud, species, seed, seconds)` says what there is at a moment, so a film or a test can find a flash. `still` draws none.
 
-Every flash lights the cloud from within, and about seven in ten also send a thin bolt down through the rain. `lightning.mjs` decides when and where, `lightning.glsl` marches the cloud once more at a third of the size for the light, and only while there is a flash. The light is added before tone mapping, so it shows in the shade and hardly at all on sunlit cloud. Flashes are kept rarer and calmer than real ones, with two soft pulses at most, for people who are sensitive to flicker. Leave lightning off for those who ask for reduced motion.
+Every flash lights the cloud from within, and about half also send a thin bolt down through the rain. `lightning.mjs` decides when and where, `lightning.glsl` marches the cloud once more at a third of the size for the light, and only while there is a flash. The light is added before tone mapping, so it shows in the shade and hardly at all on sunlit cloud. Flashes are kept calmer than real ones, one at a time with two soft pulses at most, for people who are sensitive to flicker. Leave lightning off for those who ask for reduced motion.
 
 ## Time and inspection
 

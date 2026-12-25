@@ -17,17 +17,17 @@ test('A moment always looks the same',()=>{
 });
 // People can be sensitive to more than three flashes in a second. Every change of
 // a tenth of full strength that is followed by its opposite counts.
-test('Flashes are few and gentle',()=>{
-  for(const [cloud,species] of storms)for(const seed of [0,18,512,4294967295])for(const part of ['a','b','bolt']){
+test('Flashes are gentle',()=>{
+  for(const [cloud,species] of storms)for(const seed of [0,18,512,4294967295])for(const part of ['a','b','bolt','all']){
     const rises=[];let low=0,high=0,up=false,flashCount=0,last;
     for(let t=0;t<600;t+=1/120){
-      const f=flashAt(cloud,species,seed,t), v=f?.[part]??0;
+      const f=flashAt(cloud,species,seed,t), v=(part==='all'?f&&Math.max(f.a,f.b,f.bolt):f?.[part])??0;
       assert.ok(v>=0&&v<=1);
       if(f&&f.id!==last){flashCount++;last=f.id;}
       if(up){high=Math.max(high,v);if(v<high-.1){up=false;low=v;}}
       else{low=Math.min(low,v);if(v>low+.1){up=true;high=v;rises.push(t);}}
     }
     for(let i=2;i<rises.length;i++)assert.ok(rises[i]-rises[i-2]>1,`${cloud} ${part}: three rises within a second`);
-    assert.ok(flashCount/10<8,cloud+' flashes too often');
+    assert.ok(flashCount/10<20,cloud+' flashes too often');
   }
 });

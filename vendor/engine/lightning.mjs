@@ -3,12 +3,15 @@
 // looks the same. trace.glsl knows nothing of it: lightning.glsl draws the light
 // inside the cloud, and only while there is some.
 import {generator} from './forms.mjs';
-// Seconds between flashes. Real storms run from a few a minute to well over a
-// hundred in a violent supercell. This stays at the calm end on purpose.
-const every={cumulonimbus:10,supercell:8};
+// Seconds from one turn to the next. Each turn has one flash at a moment of its
+// own, or none, so they come in runs with gaps between. Real storms run from a few
+// a minute to well over a hundred in a violent supercell: these are busy but not
+// violent, about 12 a minute in a cumulonimbus and 17 in a supercell.
+const every={cumulonimbus:4.2,supercell:3};
+const QUIET=.15;
 // How many of them come out of the base and reach the ground. In nature it is fewer,
-// but the bolts are what people look for.
-const GROUNDED=.7;
+// but the bolts are what people look for. Of the others half are faint, deep inside.
+const GROUNDED=.5;
 export const flashes=(cloud,species)=>cloud==='supercell'||cloud==='cumulonimbus'&&species==='capillatus';
 // A flash brightens over a few frames and dies away. Real ones flicker many times
 // a second. For the sake of people sensitive to that there are two pulses at most,
@@ -21,9 +24,11 @@ export function flashAt(cloud,species,seed,time){
   if(!flashes(cloud,species)||time<0)return null;
   const gap=every[cloud], turn=Math.floor(time/gap), rand=generator((seed^0x11647)+Math.imul(turn+1,0x9e3779b1));
   rand();
-  const t=time-gap*(turn+.12+.6*rand());
-  if(t<=0||t>LASTS)return null;
-  const again=.26+.14*rand(), second=.55+.35*rand(), power=.65+.35*rand(), grounded=rand()<GROUNDED;
+  // It is over before the next turn begins, so there is never more than one.
+  const t=time-gap*turn-(gap-LASTS)*rand();
+  if(rand()<QUIET||t<=0||t>LASTS)return null;
+  const again=.26+.14*rand(), second=.55+.35*rand(), strong=.7+.3*rand(), grounded=rand()<GROUNDED;
+  const power=grounded||rand()<.5?strong:.5*strong;
   const end=1-Math.max(0,(t-1)/(LASTS-1));
   return {id:[cloud,seed,turn].join('|'),grounded,rand,
     a:power*end*Math.min(1,pulse(t,.2)+.35*second*pulse(t-again,.26)),
@@ -41,10 +46,10 @@ export function place({grounded,rand},{lobes,eye,rain,top,ground}){
   };
   // Inside the towers, not out in the thin anvil.
   const core=[];
-  for(let i=0;i<lobes.length;i+=7)if(lobes[i]>-3.5&&lobes[i+1]>1.6&&lobes[i+1]<7.2&&Math.min(lobes[i+3],lobes[i+5])>.55)core.push([lobes[i],lobes[i+1],lobes[i+2]]);
+  for(let i=0;i<lobes.length;i+=7)if(lobes[i]>-3.5&&lobes[i+1]>1.6&&lobes[i+1]<8.4&&Math.min(lobes[i+3],lobes[i+5])>.55)core.push([lobes[i],lobes[i+1],lobes[i+2]]);
   const some=()=>core.length?core[Math.floor(rand()*core.length)]:[rain[0],3.5,rain[1]];
   const line=([x,y,z])=>{const a=rand()*6.283,l=.5+.9*rand(),h=(rand()-.35)*.9;return [[x-l*Math.cos(a),y-h,z-l*Math.sin(a)],[x+l*Math.cos(a),y+h,z+l*Math.sin(a)]];};
-  const first=near(3,some);
+  const first=near(5,some);
   // The second lies within a few kilometres of the first.
   let next=first;
   for(let i=0,best=1/0;i<8;i++){const p=some(),d=Math.abs(Math.hypot(...p.map((v,j)=>v-first[j]))-2.6);if(d<best){best=d;next=p;}}

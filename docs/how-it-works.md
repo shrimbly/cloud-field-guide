@@ -23,7 +23,7 @@ A volutus is a roll of true size, like the morning glory: about 130 km long and 
 
 ## Lightning
 
-Cumulonimbus capillatus and the supercell flicker now and then: a glow inside the cloud every eight to ten seconds, mostly with a bolt to the ground. There is none on journeys, in the Supp. Features examples, or with the system's reduced motion setting on. How often and how strong is set in the engine's `lightning.mjs`.
+Cumulonimbus capillatus and the supercell flicker often: a glow inside the cloud about 12 times a minute in the first and 17 in the second, half of them with a bolt to the ground. The Supp. Features examples on these storms have it too. There is none on journeys or with the system's reduced motion setting on. How often and how strong is set in the engine's `lightning.mjs`.
 
 ## The ground
 
