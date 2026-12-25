@@ -36,6 +36,8 @@ export function heightAt(east, north) {
 }
 
 // How far below level the horizon lies, as a sine, for an eye at a height in km.
+// Lamps come on as the sun goes down, and under the moon.
+export const nightOf = (lamp, elevation) => Math.max(0, Math.min(1, lamp.direct[0] < .7 ? 1 : (7 - elevation) / 8))
 export const dipOf = h => Math.sqrt(h * (h + 2 * EARTH)) / (EARTH + h)
 
 export const GROUND = `
@@ -483,8 +485,7 @@ export function createGround(gl, prog) {
       gl.uniform3fv(U.sunward, sun); gl.uniform3fv(U.zenith, lamp.zenith); gl.uniform3fv(U.horizon, lamp.horizon)
       const k = ready ? Math.min(1, (performance.now() - since) / 800) : 0
       gl.uniform1f(U.ready, k * k * (3 - 2 * k)); gl.uniform1f(U.relief, relief)
-      // Lamps come on as the sun goes down, and under the moon.
-      gl.uniform1f(U.night, Math.max(0, Math.min(1, lamp.direct[0] < .7 ? 1 : (7 - elevation) / 8)))
+      gl.uniform1f(U.night, nightOf(lamp, elevation))
     }
   }
 }

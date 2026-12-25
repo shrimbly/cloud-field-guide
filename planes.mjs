@@ -2,7 +2,9 @@
 // trails that show where they are: from the ground a plane itself is a few pixels. The
 // trails are a little bolder than in life.
 // They keep to airways that lie still over the land, so the camera can fly up to one.
-import {LEVEL} from './ground.mjs'
+import {LEVEL, nightOf} from './ground.mjs'
+import {createAirliner, LENGTH} from './airliner.mjs'
+import {direction} from './vendor/engine/index.mjs'
 
 const rad = Math.PI / 180, EARTH = 6371
 const SPEED = .25               // km a second, 900 km/h
@@ -70,24 +72,16 @@ export const planeNow = (plane, t) => place(plane.lane, plane.k, t).at
 
 export const PLANES = `
 uniform vec3 beam;                       // the light of the sun up there
-uniform int flying;
+uniform int flying,drawn;                // drawn: which of them has a picture, and where in the view that lies
+uniform ivec4 drawnAt;
+uniform sampler2D planeTex;
 uniform vec3 flyAt[${MOST}];             // from the eye, km
 uniform vec4 flyWay[${MOST}];            // the way it goes, how long its trail is, and how far it has flown
 uniform vec2 flyLook[${MOST}];            // how much of it is there, and 1 while it flashes
-// An airliner 63 m long and 60 m across, in metres: x to its right, z ahead.
-float blade(float u,float along,float across,float span,float lead,float sweep,vec2 chord,float thick){
-  float k=clamp(u/span,0.,1.),c=mix(chord.x,chord.y,k)*.5;
-  vec3 d=vec3(u-span,(abs(along-lead+c+sweep*k*span)-c)*.85,abs(across)-thick*(1.-.6*k));
-  return length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.);
-}
-float airliner(vec3 p){
-  float s=clamp(p.z,-29.,28.6),aft=smoothstep(-8.,-29.,s),nose=clamp((s-20.)/11.5,0.,1.),r=2.9*(1.-.86*aft)*sqrt(1.-nose*nose);
-  float d=length(p-vec3(0.,1.9*aft,s))-r,u=abs(p.x);
-  d=min(d,blade(u,p.z,p.y+1.6-.0022*u*u,30.,11.,.62,vec2(12.,2.2),.55));
-  d=min(d,blade(u,p.z,p.y-1.6,9.8,-22.,.68,vec2(6.2,2.2),.3));
-  if(p.y>0.)d=min(d,blade(p.y,p.z,p.x,11.,-17.,.8,vec2(8.5,3.2),.35));
-  vec3 q=vec3(u-9.9,p.y+3.1,p.z-clamp(p.z,4.,9.));
-  return min(d,length(q)-1.75);
+// How near a ray passes, in metres, to a straight part of the plane: from a to b, seen from o along d.
+float past(vec3 o,vec3 d,vec3 a,vec3 b){
+  vec3 e=b-a,w=o-a;float de=dot(d,e),q=max(1e-3,dot(e,e)-de*de),s=clamp((dot(w,e)-dot(w,d)*de)/q,0.,1.);
+  vec3 v=w-e*s;return length(v-d*dot(v,d));
 }
 // Lays the planes and their trails over c. open: how much light the clouds let
 // through. ground: how far off the land is. px: the angle of a pixel.
@@ -117,39 +111,29 @@ vec3 planes(vec3 rd,vec3 c,float open,float ground,float px){
       float glow=max(0.,dot(rd,sunward));
       mark=vec4(film(beam*(.32+.5*pow(glow,9.))+skylight*.85),1.-exp(-thick));
     }
-    // The plane itself, once the ray comes near it.
+    // The plane itself. The nearest has a picture of its own (see airliner.mjs). Any other
+    // is no more than a few pixels: a body and two wings.
     float near=rw*px*1000.;
     vec3 miss=(rd*rw-w)*1000.;
-    float reach=36.+3.*near;
+    float reach=40.+3.*near;
     if(rw>.02&&dot(miss,miss)<reach*reach){
       vec3 right=vec3(u.z,0.,-u.x),o=vec3(dot(miss,right),miss.y,dot(miss,u)),d=vec3(dot(rd,right),rd.y,along);
-      float s=-36.,best=1e3,to=s;
-      for(int j=0;j<56;j++){
-        float gap=airliner(o+d*s);
-        if(gap<best){best=gap;to=s;}
-        if(gap<.02||s>36.)break;
-        s+=max(gap*.8,.05);
+      vec4 body=vec4(0.);
+      if(i==drawn){
+        ivec2 q=ivec2(gl_FragCoord.xy)-drawnAt.xy;
+        if(all(greaterThanEqual(q,ivec2(0)))&&all(lessThan(q,drawnAt.zw)))body=texelFetch(planeTex,q,0);
+      }else{
+        float d0=past(o,d,vec3(0.,0.,-30.),vec3(0.,0.,30.))-2.9,d1=min(past(o,d,vec3(0.,-1.,8.),vec3(29.,1.,-9.)),past(o,d,vec3(0.,-1.,8.),vec3(-29.,1.,-9.)))-.6;
+        float a=max(clamp(1.-d0/near,0.,1.),.45*clamp(1.-d1/near,0.,1.));
+        body=vec4(film(beam*.25+skylight*.35)*a,a);
       }
-      float cover=best<.03?1.:clamp(1.-best/max(near,.03),0.,1.);
-      if(cover>0.){
-        vec3 p=o+d*to;vec2 h=vec2(max(.05,.5*near),0.);
-        vec3 n=normalize(vec3(airliner(p+h.xyy)-airliner(p-h.xyy),airliner(p+h.yxy)-airliner(p-h.yxy),airliner(p+h.yyx)-airliner(p-h.yyx))+1e-6);
-        vec3 l=vec3(dot(sunward,right),sunward.y,dot(sunward,u));
-        // A blue tail, a row of windows and a windscreen, and dark metal inside the engines.
-        vec3 paint=mix(vec3(.8),vec3(.03,.13,.27),smoothstep(3.2,4.2,p.y-.12*(p.z+20.))*step(p.z,-15.));
-        float fine=1.-smoothstep(.15,.6,near),hull=step(abs(p.x),3.2);
-        paint*=1.-.75*fine*hull*smoothstep(.34,.22,abs(p.y-.55))*step(abs(p.z+1.),21.)*smoothstep(.35,.2,abs(fract(p.z)-.5));
-        paint*=1.-.8*hull*step(24.8,p.z)*step(p.z,27.2)*smoothstep(.55,.4,abs(p.y-.95));
-        paint*=1.-.7*step(abs(abs(p.x)-9.9),1.3)*step(10.2,p.z)*step(p.y,-1.8);
-        vec3 body=film(paint*(beam*max(0.,dot(n,l))*.62+skylight*(.42+.2*n.y)));
-        mark=vec4(mix(mark.rgb*mark.a,body,cover),mix(mark.a,1.,cover));mark.rgb/=max(mark.a,1e-4);far=rw;
-      }
+      if(body.a>0.){mark=vec4(mark.rgb*mark.a*(1.-body.a)+body.rgb,mix(mark.a,1.,body.a));mark.rgb/=max(mark.a,1e-4);far=rw;}
       // Its lamps by night: red on the left, green on the right, and white flashes.
       if(night>0.){
         float size=max(.5,near*.8);
         vec3 lamps=vec3(0.);
         for(int j=0;j<3;j++){
-          vec3 q=j==0?vec3(-30.,.4,-9.):j==1?vec3(30.,.4,-9.):vec3(0.,3.,-28.);
+          vec3 q=j==0?vec3(-29.9,1.9,-10.9):j==1?vec3(29.9,1.9,-10.9):vec3(0.,1.9,-31.3);
           vec3 v=q-o;v-=d*dot(v,d);
           float shine=exp(-dot(v,v)/size/size);
           lamps+=shine*(j==0?vec3(.8,.08,.05):j==1?vec3(.05,.6,.25):vec3(.35)+flyLook[i].y*2.);
@@ -176,10 +160,23 @@ vec3 planes(vec3 rd,vec3 c,float open,float ground,float px){
 
 export function createPlanes(gl, prog) {
   const at = n => gl.getUniformLocation(prog, n)
-  const U = {flying: at('flying'), beam: at('beam'), flyAt: at('flyAt[0]'), flyWay: at('flyWay[0]'), flyLook: at('flyLook[0]')}
+  const U = {flying: at('flying'), beam: at('beam'), flyAt: at('flyAt[0]'), flyWay: at('flyWay[0]'), flyLook: at('flyLook[0]'), drawn: at('drawn'), drawnAt: at('drawnAt')}
+  let airliner
+  gl.useProgram(prog); gl.uniform1i(at('planeTex'), 13)
   return {
-    // list: from planesAt.
-    set(list, t, lamp, eye) {
+    // list: from planesAt. cam: the view, with the size of the picture in pixels.
+    set(list, t, lamp, eye, sun, cam) {
+      const far = list.map(p => Math.hypot(...p.at.map((v, i) => v - eye[i]))), first = far.indexOf(Math.min(...far))
+      // Large enough to be more than a speck.
+      const near = list.length && LENGTH / 1000 / far[first] * cam.h / 2 / Math.tan(cam.fov * Math.PI / 360) > 5
+      let box = null
+      if (near) {
+        const p = list[first]
+        airliner ??= createAirliner(gl)
+        box = airliner({...cam, off: p.at.map((v, i) => v - eye[i]), way: p.way, sun: direction(sun.bearing * rad, Math.max(9, sun.elevation) * rad), lamp, night: nightOf(lamp, sun.elevation)})
+        gl.useProgram(prog)
+      }
+      gl.uniform1i(U.drawn, box ? first : -1); gl.uniform4iv(U.drawnAt, box ?? [0, 0, 0, 0])
       gl.uniform1i(U.flying, list.length); gl.uniform3fv(U.beam, lamp.direct)
       if (!list.length) return
       // Worked out here, where numbers are exact enough for it.

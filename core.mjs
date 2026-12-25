@@ -118,6 +118,12 @@ const beats = [], SHARP = .72, SOFT = .4
 let sharpness = SHARP
 const beat = () => beats.length ? [...beats].sort((a, b) => a - b)[beats.length >> 1] : 16
 
+let eased = 0                   // when it was last lowered
+function soften(now, least) {
+  if (beats.length < 5 || beat() <= 21 || sharpness <= least || now - eased < 5 * beat()) return
+  sharpness = Math.max(least, sharpness * clamp(Math.sqrt(17 / beat()), .7, .92)); eased = now
+}
+
 // The part of the picture that the controls leave free, from 0 at its top to 1.
 let area = [0, 1], edges
 function measureArea() {
@@ -344,7 +350,10 @@ function drawView(now) {
     alike = look === shown ? alike + 1 : 0; shown = look
     let c
     if (alike < SETTLED || !stage.settled) {
-      c = render(layers.live[0], here, pose, drag || walking || focus || chase && (!paused || chase.near < 1) ? 0 : 1, 1)
+      // Beside a plane the view never rests, and the clouds are close: they are drawn as on a journey.
+      const ride = chase && (!paused || chase.near < 1)
+      if (ride) soften(now, .3)
+      c = render(layers.live[0], here, pose, drag || walking || focus || ride ? 0 : 1, ride ? sharpness : 1)
       show([c, null], 0, pose, here.state)
     }
     bar = here.alt
@@ -380,9 +389,7 @@ function drawView(now) {
     if (gap > Math.max(60, 2 * usual)) trip.start += gap - usual
   }
   // Keep the motion smooth on slower machines by drawing it a little softer.
-  if (trip.warm && beats.length > 4 && beat() > 21 && sharpness > SOFT && now - (trip.eased ?? 0) > 5 * beat()) {
-    sharpness = Math.max(SOFT, sharpness * clamp(Math.sqrt(17 / beat()), .7, .92)); trip.eased = now
-  }
+  if (trip.warm) soften(now, SOFT)
   trip.seen = now
   const ms = now - trip.start, [A, B] = layers.live
   const came = (whole, least) => trip.warm ? clamp((ms - trip.late) / Math.max(least, whole - trip.late), 0, 1) : 0
@@ -562,6 +569,8 @@ function startChase(plane) {
   if (Math.abs(Math.sin(off)) < Math.sin(least)) yaw = heading + (Math.cos(off) > 0 ? least : Math.PI - least) * (off < 0 ? -1 : 1)
   if (calm.matches) leave()
   focus = null; speed = [0, 0, 0]; sky.classList.remove('back')
+  // Up there the clouds cost two or three times as much to draw as from the ground.
+  sharpness = clamp(.55 * Math.sqrt(24 / beat()), .3, .55)
   chase = {plane, yaw, pitch: -.1, zoom: 1, near: calm.matches ? 1 : 0, centre, ms: clamp(1100 + 260 * Math.log(Math.hypot(...at.map((v, i) => v - eye[i])) / .2), 1200, 3000)}
 }
 function unchase() {

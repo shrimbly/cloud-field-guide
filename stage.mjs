@@ -156,7 +156,7 @@ export function createStage(canvas) {
   // layers: the canvas behind and the one in front, null when unused.
   // under: the clouds over the ground, for their shadows.
   const show = (layers, dissolve, cam, lamp, sun, under, alone = [0, 0], fades = [0, 0]) => {
-    ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place); planes.set(cam.planes, cam.t, lamp, cam.eye)
+    ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place); planes.set(cam.planes, cam.t, lamp, cam.eye, sun, {yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, w: canvas.width, h: canvas.height})
     layers.forEach((c, i) => {
       if (!c) return
       gl.activeTexture(gl.TEXTURE0 + i)
