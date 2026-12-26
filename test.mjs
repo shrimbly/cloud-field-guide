@@ -2,7 +2,7 @@
 // A phone short of memory reloads the page: what was measured is kept, and the next try holds two versions.
 const kept = (() => { try { return localStorage.getItem('speed-test-kept') } catch {} })(), light = !!kept || new URLSearchParams(location.search).has('light')
 const keep = t => { try { t ? localStorage.setItem('speed-test-kept', t) : localStorage.removeItem('speed-test-kept') } catch {} }
-const VERSIONS = light ? {a: 'Live', c: 'New, trimmed'} : {a: 'Live', b: 'New', c: 'New, trimmed', d: 'Live, trimmed'}
+const VERSIONS = light ? {a: 'Live', n: 'New'} : {a: 'Live', n: 'New'}
 const SCENES = {
   humilis: ['Cumulus humilis', {cloud: 'cumulus', species: 'humilis'}], congestus: ['Cumulus congestus', {cloud: 'cumulus', species: 'congestus'}],
   cumulonimbus: ['Cumulonimbus', {cloud: 'cumulonimbus'}], supercell: ['Supercell', {cloud: 'supercell'}], mamma: ['Mamma', {feature: 'mamma'}],
@@ -44,14 +44,18 @@ $('button').onclick = async () => {
   const first = window.B.first(), made = {}
   for (const v of Object.keys(VERSIONS)) { say(`Preparing version ${Object.keys(made).length + 1} of ${rivals.length + 1}.`); made[v] = await (await import(`./${v}/stage.mjs`)).createLayer(undefined, first); made[v].canvas.addEventListener('webglcontextlost', () => failed('the phone ran out of graphics memory')) }
   const g = made.a.canvas.getContext('webgl2'), card = g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER)
-  lines.push(`Cloud speed test 1`, `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '')}`, `${card}, ${B.size.join('x')} px, screen ${innerWidth}x${innerHeight} at ${devicePixelRatio}`, `ms a frame: cloud a, land | against a: ${rivals.join(', ')} (middle half)`)
-  const table = document.createElement('table'); table.innerHTML = `<tr><th>Cloud</th><th>Live, ms</th>${rivals.map(v => `<th>${VERSIONS[v]}</th>`).join('')}</tr>`; $('#out').append(table)
+  lines.push(`Cloud speed test 2`, `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '')}`, `${card}, ${B.size.join('x')} px, screen ${innerWidth}x${innerHeight} at ${devicePixelRatio}`, `cloud ms live, change (middle half), ready after | land ms, change (middle half) | whole frame`)
+  const table = document.createElement('table'); table.innerHTML = `<tr><th>Cloud</th><th>Live, ms</th><th>New</th><th>Land, ms</th><th>Trimmed</th></tr>`; $('#out').append(table)
   const lists = () => Object.fromEntries(rivals.map(v => [v, []])), all = lists(), keys = Object.keys(made)
   for (const [k, name] of names.entries()) {
     const [title, what] = SCENES[name]
     say(`${title}, ${k + 1} of ${names.length}. Keep this page open.`); await rest(30)
     B.put(what)
     for (const v of keys) { while (!made[v].engine.warm(B.first())) await rest(8); B.cloud(made[v], 0, 2); await rest(20) }
+    // The new version makes its own passes for a scene in the background.
+    const began = performance.now(); let wait
+    while (!B.rested(made.n)) { if (performance.now() - began > 20000) break; await rest(16) }
+    wait = performance.now() - began; B.cloud(made.n, 0, 2)
     // As many frames in a turn as make its length easy to measure with a coarse clock.
     const one = B.cloud(made.a, 0, 4) / 4, n = Math.max(2, Math.min(80, Math.ceil(LONG / one))), ratio = lists(), ms = []
     for (let turn = 0; turn < TURNS; turn++) {
@@ -62,14 +66,21 @@ $('button').onclick = async () => {
       ms.push(got.a / n); for (const v of rivals) ratio[v].push(got[v] / got.a)
       $('progress').value = (k + (turn + 1) / TURNS) / names.length
     }
-    const land = B.land(made.a, 0, 12) / 12, cell = v => percent(mid(ratio[v]))
-    for (const v of rivals) all[v].push(mid(ratio[v]))
-    table.insertAdjacentHTML('beforeend', `<tr><td>${title}</td><td>${mid(ms).toFixed(1)}</td>${rivals.map(v => `<td>${cell(v)}</td>`).join('')}</tr>`)
-    lines.push(`${name}: ${mid(ms).toFixed(2)} (first ${ms[0].toFixed(2)}, last ${ms.at(-1).toFixed(2)}), ${land.toFixed(2)} | ${rivals.map(v => `${v} ${percent(mid(ratio[v]))} (${percent(mid(ratio[v], .25))} to ${percent(mid(ratio[v], .75))})`).join(', ')}`)
+    B.trim(made.a); B.cloud(made.a, 0, 1); for (const v of [0, 1]) { window.LAND = v; B.land(made.a, 0, 2) }
+    const few = Math.max(2, Math.min(80, Math.ceil(LONG / (B.land(made.a, 0, 6) / 6)))), lands = [], less = []
+    for (let turn = 0; turn < TURNS; turn++) {
+      const got = []
+      for (const v of turn % 2 ? [1, 0] : [0, 1]) { window.LAND = v; got[v] = B.land(made.a, turn * 3, few) / few; await rest() }
+      window.LAND = 0; lands.push(got[0]); less.push(got[1] / got[0])
+    }
+    const A = mid(ms), N = A * mid(ratio.n), G = mid(lands), T = G * mid(less), range = a => `${percent(mid(a))} (${percent(mid(a, .25))} to ${percent(mid(a, .75))})`
+    all.n.push(mid(ratio.n)); (all.land ??= []).push(mid(less)); (all.frame ??= []).push((N + G) / (A + G))
+    table.insertAdjacentHTML('beforeend', `<tr><td>${title}</td><td>${A.toFixed(1)}</td><td>${percent(mid(ratio.n))}</td><td>${G.toFixed(1)}</td><td>${percent(mid(less))}</td></tr>`)
+    lines.push(`${name}: ${A.toFixed(2)}, ${range(ratio.n)}, ${(wait / 1000).toFixed(1)} s | ${G.toFixed(2)}, ${range(less)} | ${(A + G).toFixed(1)} to ${(N + G).toFixed(1)}, both ${(N + T).toFixed(1)}`)
     keep(lines.join('\n'))
     window.CHECK?.(name, made)
   }
   done = true
   say('Done. Tap Copy result and paste it in the chat, or send a screenshot. A minus means faster than the live version.')
-  finish(`all: ${rivals.map(v => `${v} ${percent(Math.exp(all[v].reduce((s, r) => s + Math.log(r), 0) / all[v].length))}`).join(', ')}${hidden ? `; page hidden ${hidden} times` : ''}`)
+  finish(`all: ${Object.entries(all).map(([v, a]) => `${{n: 'cloud', land: 'land', frame: 'whole frame'}[v]} ${percent(Math.exp(a.reduce((s, r) => s + Math.log(r), 0) / a.length))}`).join(', ')}${hidden ? `; page hidden ${hidden} times` : ''}`)
 }

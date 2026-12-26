@@ -490,6 +490,7 @@ export function createGround(gl, prog) {
       const sun = direction(bearing * rad, Math.max(9, elevation) * rad)
       const maps = [null, null]
       for (const u of under) { const m = shadowOf(u, sun); maps[m.i] = {...m, u, weight: Math.min(1, (maps[m.i]?.weight ?? 0) + (u.weight ?? 1))} }
+      window.SLOT = () => maps[0] ? 0 : 1
       gl.useProgram(prog)
       maps.forEach((m, i) => {
         gl.uniform4fv(U['cast' + i], m?.cast ?? [0, 0, 0, 0])
@@ -518,3 +519,5 @@ export function createGround(gl, prog) {
     }
   }
 }
+
+window.WIND = shapeOf

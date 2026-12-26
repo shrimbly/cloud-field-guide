@@ -5,48 +5,7 @@ layout(location=1) out vec4 b;
 layout(location=2) out vec4 c;
 layout(location=3) out vec4 d;
 
-#ifdef NEARBY
-// What there is around small cells of a cloud with sides, for trace.glsl to cross clear air
-// by. Each takes four passes: the first looks at the field, the others go along x, y and z.
-uniform int pass;
-uniform ivec3 widen; // 0, or how many cells the air can carry a point by
-uniform sampler3D most;
-const int FAR=15;
-vec4 sampleVolume(vec3 uv){
-  ivec3 at=ivec3(uv/texel);
-  if(widen.x>0){
-    // Cells of 2 x 2 x 2: the most of the field in one, or in those within reach of it.
-    float m=0.;
-    if(pass==0)for(int i=0;i<8;i++)m=max(m,texelFetch(field,at*2+ivec3(i&1,i>>1&1,i>>2),0).r);
-    else{
-      int axis=pass-1;
-      ivec3 end=textureSize(most,0)-1;
-      for(int i=-widen[axis];i<=widen[axis];i++){ivec3 q=at;q[axis]=clamp(q[axis]+i,0,end[axis]);m=max(m,texelFetch(most,q,0).r);}
-    }
-    return vec4(m,0.,0.,1.);
-  }
-  // Cells of 4 x 4 x 4. r: how many cells away the nearest is that has any of the coarse
-  // mips which the long steps go by. g: 1 where both mips have some all through the cell.
-  if(pass==0){
-    // Between the middles of a mip it changes evenly, so the corners of a cell are its extremes.
-    float some=0.,least=1.;
-    for(int i=0;i<8;i++){
-      vec3 p=uv+(vec3(i&1,i>>1&1,i>>2)-.5)*texel;
-      float a=textureLod(field,p,4.).r;
-      some=max(some,a);least=min(least,min(a,textureLod(field,p,3.).r));
-    }
-    return vec4(some<.0015?float(FAR)/255.:0.,least>.0025?1.:0.,0.,1.);
-  }
-  ivec3 end=textureSize(most,0)-1;
-  int axis=pass-1;
-  float near=float(FAR);
-  for(int i=-FAR;i<=FAR;i++){
-    ivec3 q=at;q[axis]+=i;
-    if(q[axis]>=0&&q[axis]<=end[axis])near=min(near,max(float(abs(i)),texelFetch(most,q,0).r*255.));
-  }
-  return vec4(near/255.,texelFetch(most,at,0).g,0.,1.);
-}
-#elif defined(BUILD_FIELD)
+#ifdef BUILD_FIELD
 vec4 sampleVolume(vec3 uv){
   vec3 p=world(uv),edge=abs(uv-.5);
   float f=structure(p);

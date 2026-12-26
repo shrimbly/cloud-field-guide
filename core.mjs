@@ -328,7 +328,7 @@ function render(layer, at, pose, quality, scale, {edge = -1e4, torn = 0, front =
   layer.slab = slabOf(at.state, at.alt)
   layer.height = Math.max(0, eyeOf(pose)[1])
   layer.engine.draw(lit(at.state, 'viewer-sky', air.base, air.top, layer.height),
-    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, lightning: flicker(layer), ground: toScene([0, 0, 0], at)[1]})
+    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, known: torn || side ? '' : 'WHOLE', lightning: flicker(layer), ground: toScene([0, 0, 0], at)[1]})
   return layer.canvas
 }
 // Storms have lightning while one is on show by itself, not on a journey, and never
@@ -806,6 +806,15 @@ window.B = {
   shape: () => shapeReady(state.cloud, state.seed, state), first: () => state,
   wait(c) { const g = c.getContext('webgl2'); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)) },
   cloud(L, from, n) { const t0 = performance.now(); for (let i = from; i < from + n; i++) { this.at(i); render(L, here, resting, 0, 1) } this.wait(L.canvas); return performance.now() - t0 },
+  pair(L, read) { this.at(5); const c = render(L, here, resting, 0, 1); return [0, 1, 0, 1, 0, 0].map(v => { window.LAND = v; show([c, null], 0, resting, here.state); window.LAND = 0; return read(sky) }) },
+  rested(L) { this.at(0); render(L, here, resting, 1, 1); return L.engine.fitted ?? true },
+  trim(L) {
+    const layer = isLayer(here.state), course = WIND(here.state.cloud, here.state.seed, here.state).extras.course ?? [0, 0, 0, 0], none = ['vec4', 'vec4(0)']
+    this.at(0); show([render(L, here, resting, 0, 1), null], 0, resting, here.state)
+    const i = SLOT(), o = 1 - i
+    TRIM({keeping: ['int', '0'], dissolve: ['float', '0.'], use: ['vec2', 'vec2(1,0)'], fades: ['vec2', 'vec2(0)'], alone: ['vec2', 'vec2(0)'], weight: ['vec2', i ? 'vec2(0,1)' : 'vec2(1,0)'],
+      ['lay' + i]: ['vec4', layer ? 'vec4(-1e4,0,0,1)' : 'vec4(0)'], ...Object.fromEntries(['lay', 'cast', 'box', 'size', 'bend', 'stand'].map(n => [n + o, none])), ...course[2] ? {} : {['bend' + i]: none}})
+  },
   land(L, from, n) { this.at(from); const c = render(L, here, resting, 0, 1); this.wait(c); const t0 = performance.now(); for (let i = from; i < from + n; i++) { this.at(i); show([c, null], 0, resting, here.state) } this.wait(sky); return performance.now() - t0 }
 }
 export async function start() {

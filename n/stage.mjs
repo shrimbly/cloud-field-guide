@@ -14,9 +14,9 @@ const PATCHES = [
   ['+grain*.009,1.)', '+grain*.009,textureLod(imageTex,uv,0.).a)'],
   // cut: where the layer starts in z, a front in x, the side of it that is
   // cloudy (by its sign; its size is how far the other side has cleared) and how far the layer can be seen. For a cloud that is
-  // no layer, 0. is how far it has evaporated, up to 1. slab: the heights it
+  // no layer, cut.z is how far it has evaporated, up to 1. slab: the heights it
   // fills, so the empty air around it is skipped. Scene kilometres.
-  ['uniform vec2 resolution,angles,subpixel;', 'uniform vec4 cut;\nuniform vec2 slab,rim;\nconst float torn=0.;\nuniform vec2 resolution,angles,subpixel;'],
+  ['uniform vec2 resolution,angles,subpixel;', 'uniform vec4 cut;\nuniform vec2 slab,rim;\n#ifdef WHOLE\n#define SIDE 0.\nconst float torn=0.;\n#else\n#define SIDE cut.z\nuniform float torn;\n#endif\nuniform vec2 resolution,angles,subpixel;'],
   // rim: how far down the horizon lies from here, and how thin the bright air
   // above it looks. The engine's own sky is that of an eye below 7 km.
   ['float y=ray.y+.047;', 'float y=ray.y+rim.x;'],
@@ -35,10 +35,10 @@ const PATCHES = [
       vec3 raw=eye+(t+jitter*ds)*rd;
       // Only near an edge or a front, where there is one. The noise that frays them
       // reaches less than 20 km, and at rest a layer has neither.
-      if(torn>0.&&raw.z-cut.x<20.||0.!=0.&&(raw.x-cut.y)*sign(0.)<20.){
+      if(torn>0.&&raw.z-cut.x<20.||SIDE!=0.&&(raw.x-cut.y)*sign(SIDE)<20.){
       float rag=15.*(noise3(raw*.043).r-.5)+(kind==8?1.5:7.)*(noise3(raw*.15).g-.5);
       float inside=raw.z-cut.x+rag;
-      float past=0.==0.?1e3:(raw.x-cut.y)*sign(0.)+rag,gone=abs(0.);
+      float past=SIDE==0.?1e3:(raw.x-cut.y)*sign(SIDE)+rag,gone=abs(SIDE);
       // Cells shrink and part towards the edge. A smooth veil thins out in streaks.
       if(kind==8){
         float streak=5.*(noise3(raw*vec3(.05,.3,.55)).r-.5);
@@ -47,23 +47,23 @@ const PATCHES = [
       }
     }else{
       // A cloud too long to leave the view evaporates instead.
-      d-=0.;
+      d-=SIDE;
       vec2 wall=abs(coord(p).xz-.5);
       // The noise moves this by .048 at most.
       if(max(wall.x,wall.y)>.36)d-=.8*smoothstep(.41,.5,max(wall.x,wall.y)+.12*(.5*(noise3(p*.21).r-.5)+.3*(noise3(p*.63).g-.5)));
     }`],
   // Falling ice (cirrus, virga) thins out in streaks towards the edge.
   ['float extent(vec3 p){return 1.;}', `float extent(vec3 p){
-    if(torn<=0.&&0.==0.)return 1.;
+    if(torn<=0.&&SIDE==0.)return 1.;
     float rag=15.*(noise3(p*.043).r-.5)+4.*(noise3(p*.15).g-.5);
     float inside=p.z-cut.x+rag;
-    float past=0.==0.?1e3:(p.x-cut.y)*sign(0.)+rag,streak=5.*(noise3(p*vec3(.05,.3,.55)).r-.5);
+    float past=SIDE==0.?1e3:(p.x-cut.y)*sign(SIDE)+rag,streak=5.*(noise3(p*vec3(.05,.3,.55)).r-.5);
     // From afar, edge on, it would be too faint to find. It is drawn denser
     // there, and eases to its own strength as the eye passes the edge.
-    return mix(1.,smoothstep(-2.,3.,inside+streak),torn)*mix(1.,smoothstep(-2.,3.,past+streak),abs(0.))*(1.+1.5*torn*smoothstep(-14.,4.,cut.x-eye.z));
+    return mix(1.,smoothstep(-2.,3.,inside+streak),torn)*mix(1.,smoothstep(-2.,3.,past+streak),abs(SIDE))*(1.+1.5*torn*smoothstep(-14.,4.,cut.x-eye.z));
   }`],
   // Rain that falls from a whole layer ends where the layer does.
-  ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(0.)),abs(0.));`],
+  ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(SIDE)),abs(SIDE));`],
   ['float k=mask(d);\n    if(k>.0002)', 'float k=mask(d)*veil*veil;\n    if(k>.0002)']
 ]
 export async function createLayer(arrived, first) {
@@ -90,6 +90,28 @@ export async function createLayer(arrived, first) {
     }
   }
   layer.engine = await createCloudRenderer(canvas, {arrived, first})
+  // The least light that gets through the cloud around a place in the picture, 0 to 255,
+  // once the GPU comes to it. x, y and reach are parts of the picture. Null if there is no answer.
+  let asked = false, buffer
+  layer.peek = async (x, y, reach) => {
+    const {width: w, height: h} = canvas, n = Math.max(1, Math.round(2 * reach * w)), side = Math.min(n, w, h), P = gl.PIXEL_PACK_BUFFER
+    if (asked) return null
+    asked = true
+    const put = (v, all) => Math.max(0, Math.min(all - side, Math.round(v * all - side / 2)))
+    buffer ??= gl.createBuffer()
+    gl.bindBuffer(P, buffer); gl.bufferData(P, 4 * side * side, gl.STREAM_READ)
+    gl.readPixels(put(x, w), put(1 - y, h), side, side, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(P, null)
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+    let state = gl.TIMEOUT_EXPIRED
+    for (let i = 0; i < 60 && state === gl.TIMEOUT_EXPIRED; i++) { await new Promise(requestAnimationFrame); state = gl.clientWaitSync(done, 0, 0) }
+    gl.deleteSync(done); asked = false
+    if (state !== gl.ALREADY_SIGNALED && state !== gl.CONDITION_SATISFIED) return null
+    const data = new Uint8Array(4 * side * side)
+    gl.bindBuffer(P, buffer); gl.getBufferSubData(P, 0, data); gl.bindBuffer(P, null)
+    return data.reduce((least, v, i) => i % 4 === 3 ? Math.min(least, v) : least, 255)
+  }
   return layer
 }
 
@@ -144,7 +166,7 @@ void main(){
 }`
 
 export function createStage(canvas) {
-  const gl = canvas.getContext('webgl2', {alpha: false, depth: false, antialias: false, preserveDrawingBuffer: true})
+  const gl = canvas.getContext('webgl2', {alpha: false, depth: false, antialias: false})
   if (!gl) throw Error('Cloud Field Guide needs WebGL 2. Enable graphics acceleration and reload.')
   const prog = gl.createProgram()
   for (const [type, src] of [[gl.VERTEX_SHADER, `#version 300 es
@@ -199,9 +221,14 @@ export function createStage(canvas) {
     }
     gl.uniform1i(U.keeping, 2)
   }
+  // The picture is not kept once it is on screen, which would cost a copy every frame.
+  // `again` draws it once more, for whoever wants to copy it.
+  let last
+  const again = () => { if (last) show(...last) }
   // layers: the canvas behind and the one in front, null when unused.
   // under: the clouds over the ground, for their shadows.
   const show = (layers, dissolve, cam, lamp, sun, under, alone = [0, 0], fades = [0, 0]) => {
+    last = [layers, dissolve, cam, lamp, sun, under, alone, fades]
     ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place); planes.set(cam.planes, cam.t, lamp, cam.eye, sun, {yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, w: canvas.width, h: canvas.height})
     layers.forEach((c, i) => {
       if (!c) return
@@ -231,5 +258,5 @@ export function createStage(canvas) {
     while (fences.length && (!fences[0] || gl.clientWaitSync(fences[0], 0, 0) !== gl.TIMEOUT_EXPIRED)) gl.deleteSync(fences.shift())
     return fences.length
   }
-  return {show, waiting, get settled() { return ground.settled }}
+  return {show, again, waiting, get settled() { return ground.settled }}
 }

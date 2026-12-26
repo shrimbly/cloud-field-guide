@@ -135,7 +135,7 @@ export function unpack(b,n=96){
   }
   return out;
 }
-const shapeSize=[160,112,160],lightSize=[96,72,96],nearSize=shapeSize.map(n=>n/2),aroundSize=shapeSize.map(n=>n/4);
+const shapeSize=[160,112,160],lightSize=[96,72,96];
 
 // The renderer owns its WebGL2 context. No DOM, input events or animation loop.
 // Genera whose precipitation falls in shafts rather than all over.
@@ -196,7 +196,6 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
         else if(type===gl.FLOAT_VEC4)gl.uniform4fv(loc,value);
         else if(type===gl.FLOAT_VEC3)gl.uniform3fv(loc,value);
         else if(type===gl.FLOAT_VEC2)gl.uniform2fv(loc,value);
-        else if(type===gl.INT_VEC3)gl.uniform3iv(loc,value);
         else gl.uniform1i(loc,value);
       }
     };
@@ -215,15 +214,47 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     }
     return pass;
   }
+  // What a scene does not use is a constant in a pass made for that scene, and so is the
+  // quality. A GPU then leaves it out of the loop instead of asking at every step.
+  const none=v=>v<=0, last=v=>v[3]<=0, zero=v=>v.every(x=>x===0), UNUSED={hole:v=>v[2]<=0,strung:v=>v[0]<=0,second:none,billow:none,ring:none,rain:last,course:v=>v[2]<=0,sunk:v=>v[2]<=0,rags:none,front:none,hang:v=>v[0]===0,anvil:last,gloom:v=>v===0,fall:last,shade:v=>v===1,roll:v=>v===0,tube:zero,cap:zero,sail:zero};
+  const real=x=>Number.isInteger(+x)?`${+x}.`:String(+x), fitted=new Map(), KEEP=16;
+  function constants(values){
+    const found={quality:`const int quality=${values.quality};`};
+    for(const name in UNUSED)if(UNUSED[name](values[name])){
+      const v=values[name], type=v.length?'vec'+v.length:'float';
+      found[name]=`const ${type} ${name}=${v.length?`${type}(${Array.from(v,real)})`:real(v)};`;
+    }
+    return found;
+  }
+  const fit=(source,fixed)=>source.replace(/^uniform (\w+) ([\w, ]+);/gm,(line,type,names)=>{
+    const all=names.split(',').map(n=>n.trim()), left=all.filter(n=>!fixed[n]);
+    return left.length===all.length?line:[...left.length?[`uniform ${type} ${left.join(',')};`]:[],...all.filter(n=>fixed[n]).map(n=>fixed[n])].join('\n');
+  });
+  // The pass for a scene, or null while it is not there. ask: start compiling it.
+  function fittedTo(kind,values,known,ask){
+    const fixed=constants(values), id=[kind,known,...Object.values(fixed)].join();
+    let pass=fitted.get(id);
+    if(!pass){
+      if(!ask)return null;
+      fitted.set(id,pass=compile(header+(known?`#define ${known}\n`:'')+fit(only(shared+trace,kind),fixed),'Fitted cloud '+kind));
+      if(fitted.size>KEEP){const [oldest,{prog}]=fitted.entries().next().value;fitted.delete(oldest);gl.deleteProgram(prog);}
+    }
+    if(!pass.use){
+      if(!gl.getProgramParameter(pass.prog,parallel.COMPLETION_STATUS_KHR))return null;
+      pass.use=link(pass);
+    }
+    return pass;
+  }
+  let ready=!parallel;   // whether the last still view had its passes
   let every;
   const integrator=(kind,pass)=>parallel&&!pass?passOf(kind,true):every??=program(header+shared+trace,'Cloud');
   // All of them start compiling at once, and the browser goes on with that while the
   // noise arrives. Only then are they waited for.
-  const begun=[compile(header+'#define BUILD_FIELD\n'+shared+bake,'Structure'),compile(header+shared+bake,'Sunlight'),compile(header+'#define NEARBY\n'+shared+bake,'Surroundings'),
+  const begun=[compile(header+'#define BUILD_FIELD\n'+shared+bake,'Structure'),compile(header+shared+bake,'Sunlight'),
     compile(header+'#define SEED_ICE\n'+fall,'Ice cells'),compile(header+fall,'Falling ice'),compile(finish,'Lens')];
   if(parallel&&first)passOf(resolve(first.cloud,first.species,marks(first)).kind);
   const cells=await noise;
-  const [prepare,illuminate,survey,seedIce,dropIce,finishFrame]=begun.map(link);
+  const [prepare,illuminate,seedIce,dropIce,finishFrame]=begun.map(link);
   // Lightning is prepared the first time a storm may have some.
   const sparks=new Map();
   let bolt,glow,strikes;
@@ -263,20 +294,12 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     return {tex,size};
   }
   const field=volume(2,shapeSize,gl.RG8), light=volume(3,lightSize,gl.RGBA8);
-  // What there is around each point, at a half and a quarter of the size (see bake.glsl).
-  const [near,around]=[[9,nearSize],[11,aroundSize]].map(([first,size])=>[0,1].map(i=>{
-    const unit=first+i;
-    const tex=texture(unit,V,false);
-    for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(V,f,gl.NEAREST);
-    gl.texStorage3D(V,1,gl.RG8,...size);
-    return {tex,size};
-  }));
   const layers=make('Framebuffer');
   const attachments=[0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i);
   // Asking for the status waits for everything the GPU still has to do, so it is
   // asked now and not while a volume is built on the way to another cloud.
   gl.bindFramebuffer(F,layers);
-  for(const {tex} of [field,light,near[0],around[0]]){
+  for(const {tex} of [field,light]){
     for(let a=0;a<4;a++)gl.framebufferTextureLayer(F,attachments[a],tex,0,a);
     if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)
       throw Error('Cannot render volume slices on this WebGL device.');
@@ -290,11 +313,11 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
   gl.bindFramebuffer(F,null);
   gl.disable(gl.DITHER);
   const triangle=()=>gl.drawArrays(gl.TRIANGLES,0,3);
-  function* bakeVolume({tex,size},unit,use,params,rest=true){
+  function* bakeVolume({tex,size},unit,use,params){
     const values={...params,texel:size.map(x=>1/x)};
     for(let z=0;z<size[2];z+=4){
       if(z%32===0){
-        if(z&&use!==survey)yield;
+        if(z)yield;
         gl.bindFramebuffer(F,layers);
         gl.drawBuffers(attachments);
         gl.viewport(0,0,size[0],size[1]);
@@ -304,9 +327,8 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
       use(values);
       triangle();
     }
-    if(rest)yield;
+    yield;
     gl.bindFramebuffer(F,null);
-    if(use===survey)return;
     gl.activeTexture(gl.TEXTURE0+unit);
     gl.generateMipmap(V);
   }
@@ -369,28 +391,18 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     }
     const sun=direction(bearing*rad,elevation*rad);
     const common={span,kind,anvil,relief,hang,sunk:extras.sunk??[0,0,0,0],course:extras.course??[0,0,0,0],rags:s.features.includes('pannus')||s.cloud==='cumulonimbus'&&s.features.includes('cauda')?1:0,front:s.cloud==='cumulonimbus'&&s.features.includes('flumen')?3:s.cloud==='cumulonimbus'&&s.features.includes('cauda')?2:s.features.includes('arcus')||s.features.includes('flumen')?1:0,origin:[0,center,0],offset,sun,extinction:extinction*density*sheer,
-      erosion,cells:0,form:1,field:2,lighting:3,history:4,nearby:9,around:11};
+      erosion,cells:0,form:1,field:2,lighting:3,history:4};
     const fieldID=[formID,erosion].join();
     if(fieldID!==fieldKey){
-      const repeats=[5,7,8,9,11,12].includes(kind);
       for(const unit of [1,2,3]){
         gl.activeTexture(gl.TEXTURE0+unit);
         // Open layers repeat; trace.glsl hides it.
-        const wrap=repeats?gl.REPEAT:gl.CLAMP_TO_EDGE;
+        const wrap=[5,7,8,9,11,12].includes(kind)?gl.REPEAT:gl.CLAMP_TO_EDGE;
         gl.texParameteri(V,gl.TEXTURE_WRAP_S,wrap);
         gl.texParameteri(V,gl.TEXTURE_WRAP_R,wrap);
       }
       fieldKey='';
       yield* bakeVolume(field,2,prepare,common);
-      if(!repeats){
-        // The noise in stirred() (trace.glsl) moves a point by up to this much, in km, and
-        // the field is read between its samples. In cells of two samples.
-        const strong={3:.132,4:.305}[kind]??1, eddy=.5*strong*(.174+.21*Math.abs(s.swirl)), rise=.11*Math.abs(s.lift);
-        const widen=[eddy,eddy+rise,eddy].map((km,i)=>Math.ceil((km/span[i]*shapeSize[i]+.5)/2));
-        // Four passes each, back and forth, so that the last is in unit 9 or 11.
-        for(const [unit,reach,maps] of [[9,widen,near],[11,[0,0,0],around]])for(let pass=0;pass<4;pass++)
-          yield* bakeVolume(maps[1-pass%2],unit+1-pass%2,survey,{...common,pass,widen:reach,most:unit+pass%2},pass%2);
-      }
       fieldKey=fieldID;
     }
     yield;
@@ -418,7 +430,9 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     if(!pending.done){pending.done=pending.work.next().done;return false;}
     return !parallel||!!pass;
   }
-  function draw(options={},camera,time=0,{quality=1,accumulate=true,history=.88,lightning=0,ground}={}){
+  // known: a name to define in a pass made for the scene, for what the caller can promise.
+  // Without one, no such pass is started.
+  function draw(options={},camera,time=0,{quality=1,accumulate=true,history=.88,lightning=0,ground,known=''}={}){
     const s=scene(options);
     const {cloud,seed,erosion,density,elevation,bearing,wind,scattering,rays,haze,exposure}=s;
     const {span,center,extinction,kind,anvil=[0,0,0,0],relief=1,thin=.3,shade=1,hang=[0,1,0],hole=[0,0,0,1],...own}=resolve(cloud,s.species,marks(s));
@@ -454,7 +468,19 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
       sequence:(sequence*.61803398875)%1,blend:Math.min(history,sequence/(sequence+1)),
       quality,roll,flow:[s.shear,s.lift,s.swirl],diagnostic:s.pass,reveal:s.reveal,cutPlane:s.slice,
       seconds:time*wind,scattering,rays,haze:haze*lamp.mist,exposure};
-    integrator(kind,s.pass)(values);
+    let best=null;
+    if(parallel&&!s.pass&&quality<2){
+      // Both are made while the view is still, and tried on one pixel: a browser may leave
+      // a part of the work until a pass is first used, and that must not be on the move.
+      if(quality===1)ready=true;
+      if(quality===1)for(const q of [0,1]){
+        const it=fittedTo(kind,{...values,quality:q},known,known!=='');
+        if(it&&!it.tried){it.tried=true;gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1,1);it.use({...values,quality:q});triangle();gl.disable(gl.SCISSOR_TEST);}
+        ready&&=!!it;
+      }
+      best=fittedTo(kind,values,known);
+    }
+    (best?best.use:integrator(kind,s.pass))(values);
     triangle();
     measureState={...common,cutPlane:s.slice,diagnostic:s.pass};
     if(s.pass>=5){
@@ -546,5 +572,5 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     read??=makeProbe(gl,make,program,header,shared);
     return {lobes,...read(measureState)};
   }
-  return {draw,still,warm,profile,dispose(){for(const release of resources.splice(0))release();}};
+  return {get fitted(){return ready;},draw,still,warm,profile,dispose(){for(const release of resources.splice(0))release();}};
 }
