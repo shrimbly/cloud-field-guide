@@ -319,16 +319,25 @@ const small = matchMedia('(pointer: coarse)').matches
 async function image(name, sized) {
   const b = await (await file(small && sized ? name.replace('.', '-small.') : name)).blob()
   if (sized) await room
-  return createImageBitmap(b, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+  const as = {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}, whole = await createImageBitmap(b, as)
+  if (!sized) return [whole]
+  // A full map goes to the GPU in bands, because the whole of it would hold up the picture.
+  const bands = []
+  for (let y = 0; y < whole.height; y += BAND) bands.push(await createImageBitmap(whole, 0, y, whole.width, Math.min(BAND, whole.height - y), as))
+  whole.close()
+  return bands
 }
+const BAND = 512
 // Heights are stored in 1/20 m above -10 m, each row less the one before it and then each
 // column too, with the sign in the last bit, low bytes first. most: the highest.
 async function heights(name, wait) {
   const b = new Uint8Array(await new Response((await file(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   if (wait) await room
+  const pause = () => new Promise(r => setTimeout(r))
   const half = b.length / 2, n = Math.sqrt(half), h = new Uint16Array(half)
   let most = 0
   for (let i = 0, step = 0; i < half; i++) {
+    if (wait && i && i % (n << 8) === 0) await pause()
     const v = b[i] + (b[half + i] << 8)
     step = (i % n ? step : 0) + (v >> 1 ^ -(v & 1))
     h[i] = step + (i < n ? 0 : h[i - n])
@@ -383,7 +392,11 @@ export function createGround(gl, prog) {
   const jobs = []
   // A light version of each map comes first. It fills the coarse levels of the texture,
   // and the finer ones stay out of use until the full map is there. Then it sharpens.
-  const put = (unit, size, data) => jobs.push(() => {
+  // bands: work that comes before it, each in a frame of its own.
+  const put = (unit, size, data, bands = []) => jobs.push(...bands.map(b => () => {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    b(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+  }), () => {
     const m = maps[unit], level = Math.log2(m.side / size)
     gl.activeTexture(gl.TEXTURE0 + unit); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     if (!m.made) { gl.texStorage2D(T, Math.floor(Math.log2(m.side)) + 1, m.format, m.side, m.side); m.made = true }
@@ -420,8 +433,13 @@ export function createGround(gl, prog) {
       gl.activeTexture(gl.TEXTURE0 + unit)
     })
   }
-  const paint = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => { gl.texSubImage2D(T, level, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b); b.close() }))
-  const mark = (unit, name, sized) => image(name, sized).then(b => put(unit, b.width, level => { gl.texSubImage2D(T, level, 0, 0, gl.RG, gl.UNSIGNED_BYTE, b); b.close() }))
+  const picture = (format, unit, name, sized) => image(name, sized).then(all => {
+    const fill = (b, level, y) => { gl.texSubImage2D(T, level, 0, y, format, gl.UNSIGNED_BYTE, b); b.close() }
+    // Until the small map has made the texture, there is nothing to put a band in.
+    const {side, made} = maps[unit], width = all[0].width, inTurn = made && width === side
+    put(unit, width, level => inTurn || all.forEach((b, i) => fill(b, level, i * BAND)), inTurn ? all.map((b, i) => () => fill(b, 0, i * BAND)) : [])
+  })
+  const paint = (...of) => picture(gl.RGBA, ...of), mark = (...of) => picture(gl.RG, ...of)
   const appear = () => jobs.push(() => { if (!ready) { ready = 1; since = performance.now() } })
   const loaded = Promise.all([
     paint(2, 'near-first.webp'), mark(3, 'near-cover-first.webp'), paint(10, 'far-first.webp'), mark(11, 'far-cover-first.webp'), paint(5, 'crowns-first.webp'),

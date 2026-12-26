@@ -794,30 +794,39 @@ export function hearing() {
 // its picture and how wide that is, in parts of the height of the view when the lens is
 // OPEN.fov. See scripts/make-loading.mjs.
 const FILM = {at: [.0357, .0136], wide: .8586}
-let up = false, seen = false, asked = false, clear
+let up = false, seen = 0, asked = false, clear   // seen: when the view was
 const cleared = new Promise(r => clear = r)
 // The view shows behind the words first,
 function unveil() {
-  const picture = $('#veil div')
+  const picture = $('#veil div'), {height} = picture.firstElementChild.getBoundingClientRect()
   if (overHill() && !calm.matches) {
     // The two are a few pixels apart, depending on the window.
     const view = sky.getBoundingClientRect(), box = picture.getBoundingClientRect(), k = view.height * Math.tan(OPEN.fov * rad / 2) / Math.tan(resting.fov * rad / 2)
     const [x, y] = project(resting, eyeOf(resting), [0, 1.35, 0], view.width, view.height)
-    picture.style.transform = `translate(${view.left + x + FILM.at[0] * k - box.left - box.width / 2}px, ${view.top + y - FILM.at[1] * k - box.top - picture.firstElementChild.clientHeight / 2}px) scale(${FILM.wide * k / box.width})`
+    picture.style.transform = `translate(${view.left + x + FILM.at[0] * k - box.left - box.width / 2}px, ${view.top + y - FILM.at[1] * k - box.top - height / 2}px) scale(${FILM.wide * k / box.width})`
     picture.style.transformOrigin = `50% ${picture.firstElementChild.clientHeight / 2}px`
   }
   window.loadingCloud?.postMessage('stop')
-  seen = true; $('#loading').classList.add('seen')
+  seen = performance.now(); $('#loading').classList.add('seen')
   // The full maps of the land and the second engine keep the page busy. They come once this has faded.
   // With no click to wait for, they come after the controls instead.
   setTimeout(() => { window.loadingCloud?.terminate(); if (!entered) clear() }, 1100)
+}
+// The prompt is white, or dark on a pale sky. Called right after a frame is drawn, while the canvas still has it.
+function inkOn() {
+  const words = $('#loading button span')?.getBoundingClientRect(), view = sky.getBoundingClientRect(), k = sky.width / view.width
+  if (!words) return
+  const c = Object.assign(document.createElement('canvas'), {width: 16, height: 4}).getContext('2d', {willReadFrequently: true})
+  c.drawImage(sky, (words.left - view.left) * k, (words.top - view.top) * k, words.width * k, words.height * k, 0, 0, 16, 4)
+  const light = c.getImageData(0, 0, 16, 4).data.reduce((sum, v, i) => sum + (v / 255) ** 2.2 * [.2126, .7152, .0722, 0][i % 4], 0) / 64
+  $('#loading').classList.toggle('pale', light > .4)
 }
 // and after the click the controls come. Later visits have no click.
 function reveal() {
   const screen = $('#loading'), {classList} = document.body
   up = true; status.hidden = status.classList.contains('quiet'); $('#ui').inert = false
   classList.add('up', 'arriving'); screen.classList.add('done')
-  setTimeout(() => { screen.remove(); classList.remove('arriving'); clear() }, 1150)
+  setTimeout(() => { screen.remove(); classList.remove('arriving'); clear() }, 1850)
 }
 export async function start() {
   meter = createMeter($('#meter')); ruler = createRuler($('#ruler')); scaleBar = createScaleBar($('#scale')); tags = createTags($('#tags')); pointer = createPointer($('#pointer'), id => FEATURES[id].name)
@@ -862,13 +871,15 @@ export async function start() {
         if (loadingHeld(SHOW)) { last = now; return requestAnimationFrame(tick) }
         unveil()
       }
-      if (seen && !asked && !loadingHeld()) { asked = true; loadingReady(reveal) }
       // Never more than two frames ahead of the GPU.
       if (stage.waiting() > 1 && now - last < 500) return requestAnimationFrame(tick)
+      const ask = seen && !asked && !loadingHeld() && now - seen > 900
+      if (ask) { asked = true; loadingReady(reveal) }
       if (last && (!trip || trip.warm) && beats.push(now - last) > 7) beats.shift()
       if (!paused && seen) t += Math.min(.1, (now - (last ?? now)) / 1000)
       last = now
       drawView(now)
+      if (ask) inkOn()
       if (up && !drag && !moving && !trip && layers.ready && same(here.state, state)) workOnPictures()
       requestAnimationFrame(tick)
     }

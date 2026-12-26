@@ -57,8 +57,8 @@ const begin = async ({canvas, film, calm}) => {
   const draw = now => {
     start ??= now
     const s = (now - start) / 1000
-    // Quick at first, then slower and slower: most of it stands after three seconds.
-    gl.uniform1f(grown, calm ? 1 : 1 - Math.exp(-s / 1.5)); gl.uniform1f(seconds, calm ? 0 : s)
+    // Quick at first, then slower and slower. All of it stands before the app can show its own (SHOW in index.html).
+    gl.uniform1f(grown, calm ? 1 : 1 - (1 - Math.min(1, s / 1.9)) ** 2); gl.uniform1f(seconds, calm ? 0 : s)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     if (!calm && !done) requestAnimationFrame(draw)
   }
