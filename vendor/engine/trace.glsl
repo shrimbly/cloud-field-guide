@@ -37,7 +37,8 @@ vec3 skyLight(vec3 ray,float mu,out vec3 air){
 
 // Keep advection bounded. Eddy phases, condensation and edge peel continue
 // independently at three scales. The density and light cache move together.
-vec3 advect(vec3 p){
+// This is the part of it that needs no noise.
+vec3 lean(vec3 p){
   float h=coord(p).y;
   float t=seconds*.018;
   vec3 q=p;
@@ -50,17 +51,35 @@ vec3 advect(vec3 p){
   q.x-=flow.x*(drift*(.1+h*h)+(blanket()&&hole.z<=0.?.55*t:0.));
   float spin=rolled()?0.:flow.z*.23*sin(t*.86)*(.4+.7*h);
   q.xz=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*q.xz;
-  vec4 w=noise3(q*.126+seconds*vec3(-.0011,-.00053,.00034));
+  return q;
+}
+// How far a point is towards the walls, up to .5. Nothing moves there.
+float wallAt(vec3 uv){
+  vec3 edge=abs(uv-.5);
+  return blanket()?edge.y:max(max(edge.x,edge.y),edge.z);
+}
+// The rest of it. q: from lean(). w: the noise there.
+vec3 stirred(vec3 p,vec3 q,vec4 w){
+  vec3 uv=coord(p);
+  float h=uv.y,t=seconds*.018;
   float billow=sin(t*1.27+.54*q.x+.75*q.z)-sin(.54*q.x+.75*q.z);
   float layer=kind==3?.33:kind==4?-.52:kind==8?.12:1.;
   q.y-=layer*flow.y*(.22*sin(t*1.67)*(.5+w.r)+.142*billow)*smoothstep(.05,.52,h);
   q+=textureStrength()*(.174+.21*flow.z*sin(.68*t))*(w.rgb-.5);
   q.x+=.09*sin(.017*seconds+.8*p.y);
   if(blanket())q.y+=(kind==8?.05:.34)*min(1.,span.x/21.)*sin(q.x*.43+q.z*.13+seconds*.002);
-  vec3 edge=abs(coord(p)-.5);
-  float wall=blanket()?edge.y:max(max(edge.x,edge.y),edge.z);
-  return mix(q,p,smoothstep(.396,.499,wall));
+  return mix(q,p,smoothstep(.396,.499,wallAt(uv)));
 }
+vec4 swirls(vec3 q){return noise3(q*.126+seconds*vec3(-.0011,-.00053,.00034));}
+vec3 advect(vec3 p){
+  // Light comes in through the walls, so this is asked for there as well.
+  if(wallAt(coord(p))>=.499)return p;
+  vec3 q=lean(p);
+  return stirred(p,q,swirls(q));
+}
+// The most there is of the cloud within reach of a point, in coarse cells (see bake.glsl).
+// The noise in stirred() moves a point by less than those cells allow for.
+uniform sampler3D nearby;
 // A layer is one tile that repeats, and the eye finds repeats at once. So the
 // sky is cut into ragged patches, and each shows a different part of the tile.
 // Rolls only slide along themselves, so they carry on from patch to patch.
@@ -526,6 +545,8 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
   // A quarter of a cell of that mip, and less where the volume is large.
   vec3 coarse=span/vec3(10.,7.,10.);
   float vacant=min(.4,.25*min(coarse.x,min(coarse.y,coarse.z)));
+  // Below this a point is clear of the cloud, whatever its relief does.
+  float skirt=.15*textureStrength()*min(1.48,erosion*.74)+(rolled()?FOLDS:0.),empty=.5-skirt-.016-.004;
   // Patches change slowly, so one lookup serves a short stretch of the ray.
   Patches o;
   float known=-1.;
@@ -562,7 +583,14 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
       if(textureLod(field,coord(open),4.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,vacant);continue;}
       if(textureLod(field,coord(open),3.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,.5*vacant);continue;}
     }
-    vec3 p=advect(eye+(t+jitter*ds)*rd);
+    vec3 p=eye+(t+jitter*ds)*rd;
+    if(blanket())p=advect(p);
+    else if(wallAt(coord(p))<.499){
+      // Most steps beside a cloud meet nothing. Finding that out here spares them the rest.
+      vec3 q=lean(p);
+      if(textureLod(nearby,coord(stirred(p,q,vec4(.5))),0.).r<empty&&(!fine()||clearOfParts(p))){t+=ds;continue;}
+      p=stirred(p,q,swirls(q));
+    }
     float seam=0., extra=-1.;
     if(fine()&&!blanket())extra=parts(p);
     if(hole.z>0.)seam=-.9*cleared(p);
@@ -592,7 +620,6 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
     }
     float d=textureLod(field,coord(p),0.).r-.5;
     d+=seam;
-    float skirt=.15*textureStrength()*min(1.48,erosion*.74)+(rolled()?FOLDS:0.);
     if(d< -skirt-.016&&extra<-.018){
       // Well clear of a layer the field is a fair guide to the way ahead.
       if(blanket()&&d<-.3)ds*=1.+9.*(-.3-d);

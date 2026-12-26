@@ -5,7 +5,23 @@ layout(location=1) out vec4 b;
 layout(location=2) out vec4 c;
 layout(location=3) out vec4 d;
 
-#ifdef BUILD_FIELD
+#ifdef NEARBY
+// The most of the field in cells of 4 x 4 x 4 (first), then with the cells around each one
+// (second). trace.glsl reads it to tell the clear air from what may be cloud.
+uniform int first;
+uniform sampler3D most;
+vec4 sampleVolume(vec3 uv){
+  float m=0.;
+  if(first==1){
+    ivec3 at=ivec3(uv/texel)*4;
+    for(int z=0;z<4;z++)for(int y=0;y<4;y++)for(int x=0;x<4;x++)m=max(m,texelFetch(field,at+ivec3(x,y,z),0).r);
+  }else{
+    ivec3 at=ivec3(uv/texel),end=textureSize(most,0)-1;
+    for(int z=-1;z<2;z++)for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)m=max(m,texelFetch(most,clamp(at+ivec3(x,y,z),ivec3(0),end),0).r);
+  }
+  return vec4(m,0.,0.,1.);
+}
+#elif defined(BUILD_FIELD)
 vec4 sampleVolume(vec3 uv){
   vec3 p=world(uv),edge=abs(uv-.5);
   float f=structure(p);

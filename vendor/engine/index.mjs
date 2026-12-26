@@ -135,7 +135,7 @@ export function unpack(b,n=96){
   }
   return out;
 }
-const shapeSize=[160,112,160],lightSize=[96,72,96];
+const shapeSize=[160,112,160],lightSize=[96,72,96],nearSize=shapeSize.map(n=>n/4);
 
 // The renderer owns its WebGL2 context. No DOM, input events or animation loop.
 // Genera whose precipitation falls in shafts rather than all over.
@@ -218,11 +218,11 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
   const integrator=(kind,pass)=>parallel&&!pass?passOf(kind,true):every??=program(header+shared+trace,'Cloud');
   // All of them start compiling at once, and the browser goes on with that while the
   // noise arrives. Only then are they waited for.
-  const begun=[compile(header+'#define BUILD_FIELD\n'+shared+bake,'Structure'),compile(header+shared+bake,'Sunlight'),
+  const begun=[compile(header+'#define BUILD_FIELD\n'+shared+bake,'Structure'),compile(header+shared+bake,'Sunlight'),compile(header+'#define NEARBY\n'+shared+bake,'Surroundings'),
     compile(header+'#define SEED_ICE\n'+fall,'Ice cells'),compile(header+fall,'Falling ice'),compile(finish,'Lens')];
   if(parallel&&first)passOf(resolve(first.cloud,first.species,marks(first)).kind);
   const cells=await noise;
-  const [prepare,illuminate,seedIce,dropIce,finishFrame]=begun.map(link);
+  const [prepare,illuminate,survey,seedIce,dropIce,finishFrame]=begun.map(link);
   // Lightning is prepared the first time a storm may have some.
   const sparks=new Map();
   let bolt,glow,strikes;
@@ -262,12 +262,19 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     return {tex,size};
   }
   const field=volume(2,shapeSize,gl.RG8), light=volume(3,lightSize,gl.RGBA8);
+  // How much cloud there is at most around a point, at a quarter of the size.
+  const [near,cellsNear]=[9,10].map(unit=>{
+    const tex=texture(unit,V,false);
+    for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(V,f,gl.NEAREST);
+    gl.texStorage3D(V,1,gl.R8,...nearSize);
+    return {tex,size:nearSize};
+  });
   const layers=make('Framebuffer');
   const attachments=[0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i);
   // Asking for the status waits for everything the GPU still has to do, so it is
   // asked now and not while a volume is built on the way to another cloud.
   gl.bindFramebuffer(F,layers);
-  for(const {tex} of [field,light]){
+  for(const {tex} of [field,light,near]){
     for(let a=0;a<4;a++)gl.framebufferTextureLayer(F,attachments[a],tex,0,a);
     if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)
       throw Error('Cannot render volume slices on this WebGL device.');
@@ -359,18 +366,23 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     }
     const sun=direction(bearing*rad,elevation*rad);
     const common={span,kind,anvil,relief,hang,sunk:extras.sunk??[0,0,0,0],course:extras.course??[0,0,0,0],rags:s.features.includes('pannus')||s.cloud==='cumulonimbus'&&s.features.includes('cauda')?1:0,front:s.cloud==='cumulonimbus'&&s.features.includes('flumen')?3:s.cloud==='cumulonimbus'&&s.features.includes('cauda')?2:s.features.includes('arcus')||s.features.includes('flumen')?1:0,origin:[0,center,0],offset,sun,extinction:extinction*density*sheer,
-      erosion,cells:0,form:1,field:2,lighting:3,history:4};
+      erosion,cells:0,form:1,field:2,lighting:3,history:4,nearby:9};
     const fieldID=[formID,erosion].join();
     if(fieldID!==fieldKey){
+      const repeats=[5,7,8,9,11,12].includes(kind);
       for(const unit of [1,2,3]){
         gl.activeTexture(gl.TEXTURE0+unit);
         // Open layers repeat; trace.glsl hides it.
-        const wrap=[5,7,8,9,11,12].includes(kind)?gl.REPEAT:gl.CLAMP_TO_EDGE;
+        const wrap=repeats?gl.REPEAT:gl.CLAMP_TO_EDGE;
         gl.texParameteri(V,gl.TEXTURE_WRAP_S,wrap);
         gl.texParameteri(V,gl.TEXTURE_WRAP_R,wrap);
       }
       fieldKey='';
       yield* bakeVolume(field,2,prepare,common);
+      if(!repeats){
+        yield* bakeVolume(cellsNear,10,survey,{...common,first:1,most:9});
+        yield* bakeVolume(near,9,survey,{...common,first:0,most:10});
+      }
       fieldKey=fieldID;
     }
     yield;
