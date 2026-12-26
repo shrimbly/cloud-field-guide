@@ -1,0 +1,93 @@
+# Cloud Field Guide
+
+> A free website that shows every type of cloud in the WMO International Cloud Atlas in live 3D, at its real height and size, over the hills of the Wairarapa in New Zealand. It runs in the browser, with no account and nothing to install.
+
+The page is one interactive WebGL 2 scene, so its HTML holds little text. A person needs a browser with WebGL 2 to see the clouds. The names below are those of the Atlas, and each link opens the app on that cloud.
+
+## Links to a cloud
+
+Build an address from `https://www.cloudfieldguide.app/?` and these parameters. All are optional.
+
+- `cloud`: a cloud type from the list below, or `supercell`. Without it, the app opens on cumulus.
+- `species`: one species that the cloud type has.
+- `variety`: one or more varieties that the cloud type has, with commas between them. Any that do not suit the species or each other are left out.
+- `feature`: a supplementary feature or accessory cloud. It brings its own cloud, so leave out `cloud`, `species` and `variety`.
+- `lighting`: `alpine` (clear day), `silver` (silver lining), `dawn` (pastel dawn), `gold` (golden hour), `ember` (afterglow), `storm` (storm light), `moon` (moonlight).
+
+Example: [Altocumulus castellanus at golden hour](https://www.cloudfieldguide.app/?cloud=altocumulus&species=castellanus&lighting=gold)
+
+## Cloud types
+
+### High clouds
+
+- [Cirrus (Ci)](https://www.cloudfieldguide.app/?cloud=cirrus): species fibratus, uncinus, spissatus, castellanus, floccus; varieties intortus, radiatus, vertebratus, duplicatus
+- [Cirrocumulus (Cc)](https://www.cloudfieldguide.app/?cloud=cirrocumulus): species stratiformis, lenticularis, castellanus, floccus; varieties undulatus, lacunosus
+- [Cirrostratus (Cs)](https://www.cloudfieldguide.app/?cloud=cirrostratus): species fibratus, nebulosus; varieties duplicatus, undulatus
+
+### Middle clouds
+
+- [Altocumulus (Ac)](https://www.cloudfieldguide.app/?cloud=altocumulus): species stratiformis, lenticularis, castellanus, floccus, volutus; varieties translucidus, perlucidus, opacus, duplicatus, undulatus, radiatus, lacunosus
+- [Altostratus (As)](https://www.cloudfieldguide.app/?cloud=altostratus): no species; varieties translucidus, opacus, duplicatus, undulatus, radiatus
+- [Nimbostratus (Ns)](https://www.cloudfieldguide.app/?cloud=nimbostratus): no species; no varieties
+
+### Low clouds
+
+- [Stratocumulus (Sc)](https://www.cloudfieldguide.app/?cloud=stratocumulus): species stratiformis, lenticularis, castellanus, floccus, volutus; varieties translucidus, perlucidus, opacus, duplicatus, undulatus, radiatus, lacunosus
+- [Stratus (St)](https://www.cloudfieldguide.app/?cloud=stratus): species nebulosus, fractus; varieties opacus, translucidus, undulatus
+- [Cumulus (Cu)](https://www.cloudfieldguide.app/?cloud=cumulus): species humilis, mediocris, congestus, fractus; varieties radiatus
+- [Cumulonimbus (Cb)](https://www.cloudfieldguide.app/?cloud=cumulonimbus): species calvus, capillatus; no varieties
+
+## Species
+
+- Fibratus: fine, nearly straight filaments without hooks
+- Uncinus: filaments ending in a hook or tuft
+- Spissatus: dense patches that look grey against the sun
+- Castellanus: turrets rising from a common horizontal base
+- Floccus: small tufts with ragged lower parts
+- Stratiformis: an extensive horizontal sheet or layer
+- Nebulosus: a featureless veil
+- Lenticularis: smooth lenses or almonds with sharp outlines
+- Fractus: ragged shreds that change quickly
+- Humilis: cumulus of small vertical extent, flattened
+- Mediocris: cumulus of moderate vertical extent
+- Congestus: towering cumulus with a cauliflower top
+- Calvus: cumulonimbus top losing its cauliflower outline
+- Capillatus: cumulonimbus with a fibrous, often anvil top
+- Volutus: a long, low horizontal roll
+
+## Varieties
+
+- Intortus: irregularly curved, entangled filaments
+- Vertebratus: filaments arranged like a spine and ribs
+- Undulatus: parallel undulations in sheets or patches
+- Radiatus: broad parallel bands converging by perspective
+- Lacunosus: a net of rounded holes with fringed edges
+- Duplicatus: superposed layers at slightly different levels
+- Translucidus: translucent enough to reveal the sun or moon
+- Perlucidus: distinct gaps between the elements
+- Opacus: opaque enough to mask the sun or moon
+
+## Supplementary features and accessory clouds
+
+- [Mamma](https://www.cloudfieldguide.app/?feature=mamma): pouches hanging from the underside
+- [Incus](https://www.cloudfieldguide.app/?feature=incus): the top spread out as a smooth or fibrous anvil
+- [Arcus](https://www.cloudfieldguide.app/?feature=arcus): a dense, dark roll along the lower front
+- [Praecipitatio](https://www.cloudfieldguide.app/?feature=praecipitatio): rain, snow or hail that reaches the ground
+- [Pannus](https://www.cloudfieldguide.app/?feature=pannus): ragged shreds below the base
+- [Murus](https://www.cloudfieldguide.app/?feature=murus): a wall cloud, lowered from the rain-free base
+- [Cauda](https://www.cloudfieldguide.app/?feature=cauda): a low tail from the rain to the wall cloud
+- [Tuba](https://www.cloudfieldguide.app/?feature=tuba): a funnel reaching down from the base
+- [Flumen](https://www.cloudfieldguide.app/?feature=flumen): low bands of cloud flowing into a supercell
+- [Pileus](https://www.cloudfieldguide.app/?feature=pileus): a smooth cap over a rising top
+- [Velum](https://www.cloudfieldguide.app/?feature=velum): a wide, thin veil that the tops pierce
+- [Asperitas](https://www.cloudfieldguide.app/?feature=asperitas): chaotic waves in the base, like a rough sea from below
+- [Fluctus](https://www.cloudfieldguide.app/?feature=fluctus): curls along the top, like breaking waves
+- [Cavum](https://www.cloudfieldguide.app/?feature=cavum): a round hole with ice falling from its middle, often made by a passing plane
+- [Virga](https://www.cloudfieldguide.app/?feature=virga): trails of rain or ice that do not reach the ground
+
+## Sources
+
+- [WMO International Cloud Atlas](https://cloudatlas.wmo.int/en/descriptions-of-clouds.html): the classification. For a definition to quote, use the Atlas itself. This site is not made by the WMO.
+- [Source code](https://github.com/shrimbly/cloud-field-guide): MIT license.
+- [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by Lovis Odin: the original cloud renderer.
+- Land: contains data sourced from the [LINZ Data Service](https://data.linz.govt.nz/), CC BY 4.0.

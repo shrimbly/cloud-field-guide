@@ -2,20 +2,39 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cloud Field Guide</title>
+<title>Cloud Field Guide: every type of cloud in live 3D</title>
 <meta name="description" content="Every kind of cloud, at its true size, over the hills of the Wairarapa. Look around it, change the light and compare it with the others.">
+<link rel="canonical" href="https://www.cloudfieldguide.app/">
 <meta name="theme-color" content="#41719b">
 <link rel="icon" href="icons/icon-64.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="icons/app.webmanifest">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Cloud Field Guide">
 <meta property="og:title" content="Cloud Field Guide">
 <meta property="og:description" content="Every kind of cloud, at its true size, over the hills of the Wairarapa. Look around it, change the light and compare it with the others.">
 <meta property="og:url" content="https://www.cloudfieldguide.app/">
 <meta property="og:image" content="https://www.cloudfieldguide.app/icons/preview.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A white cumulus cloud in a blue sky over the green hills of the Wairarapa">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "WebSite", "@id": "https://www.cloudfieldguide.app/#site", "name": "Cloud Field Guide", "alternateName": "cloudfieldguide.app", "url": "https://www.cloudfieldguide.app/", "inLanguage": "en"},
+    {
+      "@type": "WebApplication", "name": "Cloud Field Guide", "url": "https://www.cloudfieldguide.app/",
+      "description": "Every kind of cloud, at its true size, over the hills of the Wairarapa. Look around it, change the light and compare it with the others.",
+      "image": "https://www.cloudfieldguide.app/icons/preview.jpg",
+      "applicationCategory": "EducationalApplication", "operatingSystem": "Any", "browserRequirements": "Requires WebGL 2",
+      "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+      "isPartOf": {"@id": "https://www.cloudfieldguide.app/#site"}
+    }
+  ]
+}
+</script>
 <style>
   /* The loading screen. It is written here so that it shows before any other file has come. */
   html { --s0: #477397; --s1: #6f93ae; --s2: #86a3b7; --t: #fff }
@@ -114,6 +133,15 @@
     box.setAttribute('role', 'alert'); box.querySelector('p').textContent = why
   }
 </script>
+
+<!-- For what reads the page without running it. The full list is in llms.txt. -->
+<noscript>
+  <style>#loading p { display: none } #plain { position: fixed; inset: 0 0 auto; z-index: 21; padding: 24px; color: #fff; background: #101e2ccc; font: 16px/1.5 system-ui, sans-serif } #plain a { color: inherit }</style>
+  <div id="plain">
+    <p>Cloud Field Guide shows every type of cloud in the WMO Cloud Atlas in live 3D, at its real height and size: cirrus, cirrocumulus, cirrostratus, altocumulus, altostratus, nimbostratus, stratocumulus, stratus, cumulus and cumulonimbus, with their species, varieties and features.</p>
+    <p>It needs JavaScript and WebGL 2. Turn on JavaScript to see the clouds, or read <a href="/llms.txt">the list of clouds</a>.</p>
+  </div>
+</noscript>
 
 <div id="loading">
   <section id="veil"><div><canvas aria-hidden="true"></canvas></div></section>
