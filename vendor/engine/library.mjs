@@ -49,7 +49,7 @@ export const clouds = {
     taxon:{genus:'altocumulus',species:'stratiformis'}, variants:{species:['stratiformis','lenticularis','castellanus','floccus','volutus'],
       varieties:['translucidus','perlucidus','opacus','duplicatus','undulatus','radiatus','lacunosus'],
       features:{stratiformis:['mamma','virga','asperitas','fluctus','cavum'],castellanus:['virga'],floccus:['virga']}, given:{floccus:['virga']},
-      forms:{'stratiformis+mamma':{...deck,span:[14,4,14],center:1.2,extinction:16,hang:[1,.66,.42],distance:5},'stratiformis+asperitas':{...deck,span:[14,4,14],center:1.2,gaze:.36,extinction:13,hang:[2,1.3,.44],distance:5},'stratiformis+fluctus':{...bank,relief:1.1,extinction:15},
+      forms:{'stratiformis+mamma':{...deck,span:[14,4,14],center:1.2,extinction:16,hang:[1,.66,.42],distance:5},'stratiformis+asperitas':{...deck,span:[14,4,14],center:1.2,gaze:.36,extinction:13,hang:[2,1.3,.44],distance:5},'stratiformis+fluctus':{...bank,relief:1.4,extinction:13},
         'stratiformis+cavum':{hole:[0,.2,1.75,1.2],gaze:.5},
         lenticularis:{kind:3,relief:0,extinction:22,thin:.12,span:[16,5,14],focus:[0,.85,0],distance:9.5,pitch:.12,fov:40},castellanus:{extinction:34,focus:[0,1.2,0],distance:6.5,pitch:.4,fov:50},volutus:{kind:3,relief:1,extinction:22,thin:.12,span:[150,5,7],focus:[0,1,0],distance:9,pitch:.13,yaw:-.86,fov:46},floccus:{kind:11,span:[10,5,10],center:.9,focus:[0,1,0],distance:7,pitch:.62,fov:58,extinction:6.5,relief:2}}}},
   // Genera added from the International Cloud Atlas. Kind 8 is a smooth veil,

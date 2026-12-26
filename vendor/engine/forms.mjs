@@ -292,21 +292,21 @@ function breakers({puff,rand,jitter},{thick=.3,rough=0}){
     puff(x,y0-thick*fade(x,z)*(.5+rand()*.7)+jitter(.04),z,.3+rand()*.5,.035+rand()*.05,.08+rand()*.14,.07);
   }
   for(let i=0;i<n;i++){
-    const age=(i+.5+jitter(.15))/n, h=1.0*Math.min(1,.5+age*.9)*(.93+rand()*.14)*(i===n-1?.85:1);
-    const cx=(i-(n-1)/2)*gap-.2+jitter(.08), curl=(.7+.6*Math.min(1,age*1.2))*Math.PI, mid=jitter(.2), long=1.3+rand()*.35, p=rand()*6.28;
+    const age=(i+.5+jitter(.15))/n, h=.95*Math.min(1,.5+age*.9)*(.93+rand()*.14)*(i===n-1?.85:1);
+    const cx=(i-(n-1)/2)*gap-.2+jitter(.08), curl=(.7+.6*Math.min(1,age*1.2))*Math.PI, mid=jitter(.2), long=1.05+rand()*.4, p=rand()*6.28;
     for(let z=mid-long;z<=mid+long;z+=.15){
       // Towards its ends a wave is lower, and has not curled as far. It stops
       // short there: rounded off, it would look like a ball of wool.
-      const end=Math.max(0,1-(Math.abs(z-mid)/long)**5), a=h*(.72+.28*end)*(1+.04*Math.sin(z*2.3+p)), turn=curl*(.65+.35*end), x=cx+sway(z);
+      const end=Math.max(0,1-(Math.abs(z-mid)/long)**5), a=h*(.72+.28*end)*(1+.07*Math.sin(z*2.6+p)), turn=curl*(.65+.35*end), x=cx+sway(z);
       // The long slope behind it steepens towards the crest.
       for(let u=-1.8;u<=-.22;u+=.06){
         const f=(u+1.8)/1.58, tall=a*(.03+.68*f**1.9);
-        puff(x+u*a,top-.06+tall*.5,z,.1*a+.03,.06+tall*.5,.24,.07);
+        puff(x+u*a+.22*tall,top-.06+tall*.5,z,.1*a+.03,.06+tall*.5,.24,.07);
       }
       // The crest is thrown over a hollow, ever thinner, and ends in a tip.
       for(let t=0;t<=1;t+=.02){
-        const q=Math.PI*1.2-turn*t, r=a*(.5-.24*t**1.5), b=a*(.15*(1-t)**.8+.025)*(.55+.45*end)*(1+rough*jitter(.3));
-        puff(x+a*(.24+.07*t)+r*1.14*Math.cos(q),top+a*(.46+.08*t)+r*Math.sin(q),z,Math.max(.075,b*1.15),Math.max(.05,b),.24,.05);
+        const q=Math.PI*1.2-turn*t, r=a*(.5-.24*t**1.5), b=a*(.14*(1-t)+.015)*(.55+.45*end)*(1+rough*jitter(.3));
+        puff(x+a*(.3+.3*t)+r*1.3*Math.cos(q)+.3*r*Math.sin(q),top+a*(.4+.1*t)+r*.92*Math.sin(q),z,Math.max(.075,b*1.3),Math.max(.045,b),.24,.05);
       }
     }
   }
