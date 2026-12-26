@@ -12,14 +12,14 @@ const listed = s => s.id !== 'lenticular' || s.on
 
 export function mountDock(root) {
   const always = () => {}   // the dock stays, so its parts never need clearing up
-  const wrap = el(`<div class="dk"><div class="dk-bar panel"><div class="dk-top"><div class="dk-name"><div><h1></h1></div><p></p></div>
+  const wrap = el(`<div class="dk"><div class="dk-bar panel"><div class="dk-top"><div class="dk-name"><h1></h1><p></p></div>
     <div class="dk-seg"><div class="dk-segs"></div></div>
     <button class="dk-more" aria-haspopup="dialog" aria-expanded="false"><span></span>${GLYPH.down}</button><i class="dk-line"></i>
     <button class="dk-act dk-light" aria-haspopup="dialog" aria-expanded="false"><i></i><span>Light</span></button>
     <button class="dk-act dk-new" aria-label="Shuffle, make a new variation" data-tip="New variation" data-key="N"><i>${ICON.shuffle}</i><span>Shuffle</span></button></div>
     <div class="dk-tiles" role="radiogroup" aria-label="Clouds"></div></div></div>`)
   const $ = name => wrap.querySelector(name), bar = $('.dk-bar'), tiles = $('.dk-tiles'), light = $('.dk-light'), more = $('.dk-more'), title = $('h1'), line = $('.dk-name p'), segBox = $('.dk-seg'), segs = $('.dk-segs')
-  title.after(atlasButton())
+  segBox.before(atlasButton())
   const above = {side: 'above', align: 'end', over: bar}
   const open = () => {
     const example = !!api.state.example, list = () => example ? kinds().species : kinds().varieties
