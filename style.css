@@ -114,12 +114,15 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
 @media (min-width: 1420px) { body:not(.bare) :is(.scale, .meter) { bottom: 22px } }
 
 .peek { position: absolute; z-index: 7; width: 256px; padding: 8px; pointer-events: none; visibility: hidden; opacity: 0; scale: .96; background: light-dark(rgb(250 250 251 / .93), rgb(33 34 37 / .92)); transition: opacity .13s, scale .13s var(--out), visibility 0s .13s } .peek.on { visibility: visible; opacity: 1; scale: 1; transition: opacity .13s, scale .22s var(--spring) } .peek.held { pointer-events: auto } .bare .peek { display: none }
-.peek p { padding: 8px 6px 4px } .peek p > * { display: block } .peek strong { font-weight: 600 } .peek:not(.held) a { display: none } .peek a { margin-top: 10px; padding: 13px; border-radius: 10px; background: var(--fill); color: inherit; font-weight: 600; text-align: center; text-decoration: none } .peek small { margin-top: 4px; color: var(--dim); line-height: 16px; text-wrap: balance }
+.peek p { padding: 8px 6px 4px } .peek p > * { display: block } .peek strong { font-weight: 600 } .peek:not(.held) a { display: none } .peek small { margin-top: 4px; color: var(--dim); line-height: 16px; text-wrap: balance }
 .peek > .thumb { aspect-ratio: 16/9 }
+/* Held open by a finger, the credit has the link to the Atlas at its right. */
+.peek.held > p { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; align-content: start } .peek.held > p > :is(strong, span) { grid-column: 1 / -1 }
+.peek.held a { grid-column: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-top: 4px; border-radius: 14px; background: var(--fill); color: inherit; -webkit-tap-highlight-color: transparent; transition: background-color .12s, scale .12s var(--out) } .peek a:active { scale: .94 } .peek a svg { width: 18px; height: 18px; stroke-width: 1.4 }
 .photo { position: relative; aspect-ratio: 3/2; overflow: hidden; border-radius: 10px; background: var(--fill) } .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .28s } .photo img.in { opacity: 1 } .photo > p { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; text-wrap: balance; color: var(--dim) }
 .photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .1)) }
 
-@media (hover: hover) { .credits p > a:hover { text-decoration-color: currentColor } .credits :is(.maker, .who) a:hover { background: var(--press) } .menu button:hover { background: var(--fill) } :is(.dk-act, .dk-more, .dk .dk-info):hover { background: var(--press) } .seg [aria-checked=false]:hover { color: var(--ink) } }
+@media (hover: hover) { .credits p > a:hover { text-decoration-color: currentColor } .credits :is(.maker, .who) a:hover { background: var(--press) } .menu button:hover { background: var(--fill) } :is(.dk-act, .dk-more, .dk .dk-info, .peek.held a):hover { background: var(--press) } .seg [aria-checked=false]:hover { color: var(--ink) } }
 /* Fingers need 44 px. */
 @media (pointer: coarse), (max-width: 760px), (max-height: 480px) {
   #restore { width: 44px; height: 44px }
@@ -141,6 +144,7 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
   .sh-head { display: flex; align-items: center; gap: 8px; padding: 18px 14px 14px 20px; touch-action: none }
   .sh-name { flex: 1; min-width: 0; overflow: hidden } .sh-name > span, .sh-name > span > * { display: block } .sh-name strong { font-size: 22px; line-height: 27px; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .sh-name small { margin-top: 1px; font-size: 15px; line-height: 20px; color: var(--dim); text-wrap: balance }
   .sh-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: inherit; transition: scale .12s var(--out), background-color .15s, color .15s } .sh-round:active, .sh-more:active { scale: .94 } .sh-round svg { width: 22px; height: 22px; stroke-width: 1.25 }
+  .peek.held a { border-radius: 50% }
   .sh-round[aria-expanded=true] { background: var(--ink); color: var(--solid) }
   .sh-more { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: var(--right); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 2px rgb(10 14 24 / .1), 0 10px 32px rgb(10 14 24 / .2); transition: scale .12s var(--out) } .sh-more svg { width: 20px; height: 20px }
   #restore { right: var(--right) }

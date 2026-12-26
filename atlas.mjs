@@ -41,7 +41,7 @@ function picture() {
 // phone: the button shows the photo first, and the card has the link.
 export function atlasButton(phone) {
   const b = el(`<a class="dk-info panel" target="_blank" rel="noopener">${ICON.info}</a>`)
-  const card = el('<div class="peek panel" aria-hidden="true"><p><strong></strong><span></span><small></small><a target="_blank" rel="noopener">Open in the Cloud Atlas</a></p></div>'), photo = picture()
+  const card = el(`<div class="peek panel" aria-hidden="true"><p><strong></strong><span></span><small></small><a target="_blank" rel="noopener" aria-label="Open in the Cloud Atlas, in a new tab">${ICON.away}</a></p></div>`), photo = picture()
   card.prepend(photo); document.querySelector('#app').append(card)
   const [name, form, by, go] = card.lastChild.children
   let list = [], shown, wait
