@@ -4,6 +4,7 @@
   "installCommand": "",
   "buildCommand": "",
   "outputDirectory": ".",
+  "rewrites": [{"source": "/agents.txt", "destination": "/llms.txt"}],
   "headers": [
     {
       "source": "/(ground/.*|pictures/.*\\.jpg|vendor/engine/cells\\.gz)",

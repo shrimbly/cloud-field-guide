@@ -33,3 +33,17 @@ test('index.html fetches ahead every module that the app imports, and what the e
   const engine = [...text('vendor/engine/index.mjs').matchAll(/'((?:\w+\.glsl)|cells\.gz\?v=\d+)'/g)].map(m => 'vendor/engine/' + m[1])
   assert.deepEqual(links('preload'), [...new Set(engine)].sort())
 })
+
+test('What search engines and AI agents read matches the app', async () => {
+  const {clouds, features, genera, homes, lighting, species, varieties} = await import('../vendor/engine/index.mjs')
+  const page = text('index.html'), list = text('llms.txt'), home = page.match(/rel="canonical" href="([^"]+)"/)[1]
+  assert.ok(text('sitemap.xml').includes(`<loc>${home}</loc>`))
+  assert.ok(text('robots.txt').includes(`Sitemap: ${home}sitemap.xml`))
+  for (const node of JSON.parse(page.match(/<script type="application\/ld\+json">([^]+?)<\/script>/)[1])['@graph']) assert.equal(node.url, home)
+  const links = [...list.matchAll(/\]\((https:\/\/www\.cloudfieldguide\.app\/\?[^)]+)\)/g)].map(m => new URL(m[1]).searchParams), all = k => links.map(q => q.get(k)).filter(Boolean)
+  assert.deepEqual([...new Set(all('cloud'))].sort(), Object.keys(genera).sort())
+  assert.deepEqual(all('feature').sort(), Object.keys(homes).sort())
+  for (const q of links) assert.ok((!q.has('cloud') || clouds[q.get('cloud')]) && (!q.has('species') || genera[q.get('cloud')].species.includes(q.get('species'))))
+  for (const {name} of [species, varieties, features].flatMap(Object.values)) assert.match(list, new RegExp(`^- \\[?${name}\\b`, 'm'))
+  for (const id of Object.keys(lighting)) assert.ok(list.includes(`\`${id}\` (`))
+})
