@@ -368,7 +368,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
   }
 
   let lobes,extras,measureState,points,style;
-  let formKey='',fieldKey='',lightKey='',previous='',offset,sequence=0,size='',pending=null;
+  let formKey='',fieldKey='',lightKey='',previous='',stood='',offset,sequence=0,size='',pending=null;
   // Builds the volumes of a scene, those that are not there yet, and pauses
   // between pieces of work. A key is cleared while its volume is unfinished.
   function* build(s){
@@ -432,7 +432,8 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
   }
   // known: a name to define in a pass made for the scene, for what the caller can promise.
   // Without one, no such pass is started.
-  function draw(options={},camera,time=0,{quality=1,accumulate=true,history=.88,lightning=0,ground,known=''}={}){
+  // adrift: the camera moves so little between frames that they are still averaged.
+  function draw(options={},camera,time=0,{quality=1,accumulate=true,history=.88,lightning=0,ground,known='',adrift=false}={}){
     const s=scene(options);
     const {cloud,seed,erosion,density,elevation,bearing,wind,scattering,rays,haze,exposure}=s;
     const {span,center,extinction,kind,anvil=[0,0,0,0],relief=1,thin=.3,shade=1,hang=[0,1,0],hole=[0,0,0,1],...own}=resolve(cloud,s.species,marks(s));
@@ -456,9 +457,9 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
       }
       size=res;
     }
-    const id=[lightID,s.lighting,position,yaw,pitch,fov,scattering,rays,haze,exposure,s.shear,s.lift,s.swirl,s.pass,s.reveal,s.slice,roll,s.assembly,res,quality].join();
-    if(id!==previous||!accumulate||s.pass>=5)sequence=0;
-    previous=id;
+    const stand=[position,yaw,pitch,fov].join(), id=[lightID,s.lighting,scattering,rays,haze,exposure,s.shear,s.lift,s.swirl,s.pass,s.reveal,s.slice,roll,s.assembly,res,quality].join();
+    if(id!==previous||stand!==stood&&!adrift||!accumulate||s.pass>=5)sequence=0;
+    previous=id;stood=stand;
     const write=targets[sequence%2],read=targets[1-sequence%2];
     gl.viewport(0,0,w,h);
     bind(4,T,read.tex);
@@ -496,7 +497,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     const bright=now?lightning*(.2+.5*Math.min(2.6,lamp.direct[1])):0;
     // It looks white by day and blue beside the moon.
     const day=Math.min(1,lamp.direct[1]/2), tint=[.42+.51*day,.66+.3*day,1];
-    if(now)drawGlow(pass,now,values,{position,yaw,pitch,fov,roll},ground??drops[0],id);
+    if(now)drawGlow(pass,now,values,{position,yaw,pitch,fov,roll},ground??drops[0],id+(adrift?'':stand));
     const plane=2*Math.tan(fov*rad*.5);
     const horizontal=sun[0]*Math.sin(yaw)+sun[2]*Math.cos(yaw);
     const depth=horizontal*Math.cos(pitch)+sun[1]*Math.sin(pitch);

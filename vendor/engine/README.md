@@ -112,7 +112,7 @@ Use `frame(cloud, aspect)` for the authored view, or `orbit(target, distance, ya
 
 ## Render calls
 
-* `renderer.draw(state, camera, seconds, {quality: 1, accumulate: true, history: 0.88})` returns the canvas. Quality 0 favours motion, 1 favours live detail and 2 favours stills. Camera and appearance edits clear the temporal history. Pass `accumulate: false` on a time jump.
+* `renderer.draw(state, camera, seconds, {quality: 1, accumulate: true, history: 0.88})` returns the canvas. Quality 0 favours motion, 1 favours live detail and 2 favours stills. Camera and appearance edits clear the temporal history. Pass `accumulate: false` on a time jump, and `adrift: true` with a lower `history` to keep averaging while the camera moves very slowly.
 * `renderer.still(state, camera, seconds, 8)` resets history and integrates eight jittered passes at the canvas dimensions. For a 4K frame, set width to 3840 and height to 2160 before calling it.
 * `renderer.dispose()` releases the engine's GPU resources. Recreate it after context loss.
 * `renderer.warm(state)` gets ready for a scene in short steps, one a call, and returns true when `draw` has nothing left to build. Call it once a frame while another renderer keeps drawing, and changing cloud does not stall. `shapes.mjs` builds the scaffold in a worker and keeps the last few.
