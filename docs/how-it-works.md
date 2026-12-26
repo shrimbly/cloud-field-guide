@@ -25,6 +25,18 @@ A volutus is a roll of true size, like the morning glory: about 130 km long and 
 
 Cumulonimbus capillatus and the supercell flicker often: a glow inside the cloud about 12 times a minute in the first and 17 in the second, half of them with a bolt to the ground. The Supp. Features examples on these storms have it too. There is none on journeys or with the system's reduced motion setting on. How often and how strong is set in the engine's `lightning.mjs`.
 
+## Sound
+
+`sound.mjs` plays quiet music and, over it, whatever is near the camera. `hearing` in `core.mjs` says what that is, five times a second.
+
+* **Music:** one piece while the sun is up, another under the moon or once the sun is below the horizon. They are in different keys, so one fades out before the other comes in.
+* **Plane:** the engines, by how far off the nearest plane is. That is loud only beside one, and the music steps back for it.
+* **Birds:** tūī and bellbird by day and morepork by night, when the camera is less than 500 m over the land (`LOW`), and loudest below 100 m. In the last light they mix. There are none out at sea.
+
+Browsers allow sound only after a click, a tap or a key, so it starts with the first one, which on a first visit is the click that leaves the loading screen. The button beside the menu turns it off and on, and the browser remembers that. It stops while the page is hidden. On an iPhone it mixes with other apps and keeps to the silent switch. A file is only fetched once it is to be heard, and none are with the sound off.
+
+`scripts/make-sound.py` makes the files in `sound/` from the originals. Their credits are in Credits, in the menu, and have to stay there. Browsers keep the files for a year, so after a change `FILES` in `sound.mjs` needs a new number: `npm test` says when.
+
 ## The ground
 
 The land under the clouds is the Wairarapa in New Zealand at its real size: the Tararua and Remutaka ranges, the plain with Masterton and the other towns, Lake Wairarapa, the rivers and the coast. Two maps cover it, one of 41 km around Masterton at 10 m a pixel and one of 147 km at 48 m. North of them the land goes on as its mirror image, and elsewhere the sea does. Heights count from the plain, 120 m above the sea.
@@ -43,7 +55,7 @@ Every cloud on show throws its shadow on the land, and lamps come on in the town
 
 **Planes** (`planes.mjs`) fly at 9 to 12 km, at their real size (63 m) and speed (900 km/h), on airways that lie still over the land. The stage shader draws them. The nearest one, once it is more than a speck, is a Boeing 787-9 of Air New Zealand: `airliner.mjs` builds the mesh and the paint and draws it into a small picture of its own. Beside it the clouds are drawn with fewer pixels, as on a journey (`ride` in `core.mjs`), because from up there they cost two or three times as much. From the ground a plane is a pixel or two, so what shows is its vapour trail, drawn a little bolder than in life. A cumulonimbus or supercell always has one of its own (`past`) as the camera arrives. It skims over the top of a cumulonimbus. The supercell is drawn at one and a half times its engine size (`SCALE` in `altitude.mjs`), so its top, near 16 km, stands far above the planes, and its plane passes in front, below the anvil. A click or tap near a plane, or on the near part of its trail, flies up to it (`startChase` in `core.mjs`) and along with it. Drag to look around it and zoom as usual. The next click, or Escape, goes back to the cloud, and so does the edge of the maps. Picking another cloud leaves from there.
 
-The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC BY 4.0: New Zealand Contour-Interpolated 8m DEM (made by Geographx) and New Zealand 10m Satellite Imagery 2024-2025 (European Space Agency, Planet). Their credit is in Credits, in the menu, and has to stay there: the licence asks for it. `crowns.webp`, the close detail, comes from the older `scripts/make-ground.py`. `scripts/make-first.py` then makes the small `-first` copies, 0.6 MB in all, which show the land about a second after the first cloud. It sharpens as the full maps arrive. Run it whenever the maps change. Then `scripts/pack.py` makes the full maps smaller without changing a pixel. Browsers keep `ground/`, the pictures and the engine's noise for a year (`vercel.json`), so a changed file needs a new number in its address: `npm test` says when.
+The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC BY 4.0: New Zealand Contour-Interpolated 8m DEM (made by Geographx) and New Zealand 10m Satellite Imagery 2024-2025 (European Space Agency, Planet). Their credit is in Credits, in the menu, and has to stay there: the licence asks for it. `crowns.webp`, the close detail, comes from the older `scripts/make-ground.py`. `scripts/make-first.py` then makes the small `-first` copies, 0.6 MB in all, which show the land about a second after the first cloud. It sharpens as the full maps arrive. Run it whenever the maps change. Then `scripts/pack.py` makes the full maps smaller without changing a pixel. Browsers keep `ground/`, `sound/`, the pictures and the engine's noise for a year (`vercel.json`), so a changed file needs a new number in its address: `npm test` says when.
 
 ## While the camera moves
 

@@ -6,7 +6,7 @@
 // --p says how far it is up: 0 at rest, 1 with the tray and 2 with every cloud. style.css
 // draws everything from that.
 import {api, FEATURES, genera, genusOf, LEVELS, lighting, lightName} from './core.mjs'
-import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, lightLook, pop, say, skyStrip, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
+import {ALL, arrows, closePop, el, GLYPH, ICON, kinds, lightLook, pop, say, skyStrip, soundButton, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
 import {atlasButton} from './atlas.mjs'
 import {cover, short} from './screen.mjs'
 
@@ -134,7 +134,7 @@ export function mountSheet(root) {
   const resume = el(`<button class="sh-more sh-resume" aria-label="Resume">${ICON.play}</button>`)
   resume.onclick = () => api.pause()
   // Where the card rests, for the framing of the cloud, whatever the sheet is doing.
-  root.append(more, resume, el('<i class="sh-rest"></i>'), sheet)
+  root.append(more, soundButton('sh-more sh-sound'), resume, el('<i class="sh-rest"></i>'), sheet)
 
   // ---- Pages: only what is on show exists, the clouds or the light ---------------------
   // `stop` is where the sheet stands: rest, tray, all or light.
