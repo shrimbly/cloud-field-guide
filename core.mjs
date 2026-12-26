@@ -328,7 +328,7 @@ function render(layer, at, pose, quality, scale, {edge = -1e4, torn = 0, front =
   layer.slab = slabOf(at.state, at.alt)
   layer.height = Math.max(0, eyeOf(pose)[1])
   layer.engine.draw(lit(at.state, 'viewer-sky', air.base, air.top, layer.height),
-    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, lightning: flicker(layer), ground: toScene([0, 0, 0], at)[1]})
+    {position: toScene(eyeOf(pose), at), yaw: pose.yaw, pitch: pose.pitch, fov: pose.fov}, t, {quality, known: torn || side ? '' : 'WHOLE', lightning: flicker(layer), ground: toScene([0, 0, 0], at)[1]})
   return layer.canvas
 }
 // Storms have lightning while one is on show by itself, not on a journey, and never

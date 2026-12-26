@@ -47,7 +47,9 @@ The maps in `ground/` are made by `scripts/make-land.py` from LINZ data under CC
 
 ## While the camera moves
 
-The land and the clouds are drawn anew for every frame. Most of the way of a ray past a cloud with sides is clear air, so after the shape of a cloud is built, `bake.glsl` maps the air round it: how far a ray can go before it meets anything, and where the moving air could carry any cloud. `trace.glsl` passes by the rest without reading its noise, and takes the same steps as it would without the maps, so the picture is the same.
+The land and the clouds are drawn anew for every frame. A cloud starts with a camera pass for its kind. While the view is still, two more are compiled in the background, for that one scene: one for a moving view and one for a still view. What the scene does not use, such as rain or a second layer, is a constant in them (`UNUSED` in the engine's `index.mjs`), so the graphics card leaves it out. On an iPhone that takes about 40% off the time for the cloud. The picture is the same to within a rounding step of the last bit. A layer whose edge is in view, as on a journey, goes back to the pass for its kind (`WHOLE` in `stage.mjs`).
+
+Changes to the shaders have to be timed on a real graphics card. Drawing in software, as on a server, can point the wrong way: maps of the clear air around a cloud were 15% faster there and up to 40% slower on an iPhone.
 
 `node scripts/bench.mjs . ../other-copy` times moving views of two copies of the app side by side on the graphics card of a Mac.
 

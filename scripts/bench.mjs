@@ -27,6 +27,8 @@ const DOOR = `window.B = {
   put(o) { chase = trip = null; state = build({cloud: 'cumulus', lighting: 'alpine', seed: 18, ...o.feature ? EXAMPLES[o.feature] : o}); here = {state, x: 0, z: 0, alt: altitudeOf(state), since: 0}; resetCamera(); t = 3; shown = ''; this.y = yaw },
   size(w, h) { sky.width = w; sky.height = h; shown = '' }, get ready() { return stage?.settled && layers.live[0] }, idle() { drawView(performance.now()) },
   at(i) { yaw = this.y + .012 * i; pan = [.02 * i, .02 * i, 0]; resting = restPose(here); home = homePose(here); air = mixed(here.alt, here.alt, 0); centre = [here.x + resting.target[0] - home.target[0], here.z + resting.target[2] - home.target[2]] },
+  // Passes made for the scene are started by a still view, and take a while.
+  rested() { const L = layers.live[0]; this.at(0); render(L, here, resting, 1, 1); return L.engine.fitted ?? true },
   time(from, n) {
     const L = layers.live[0], a = L.canvas.getContext('webgl2'), b = sky.getContext('webgl2'), px = new Uint8Array(4), out = [[], []]
     for (let i = from; i < from + n; i++) {
@@ -61,6 +63,13 @@ try {
     p.on('pageerror', e => { console.log('ERROR', e.stack); process.exit(1) })
     p.on('console', m => /error|warn/.test(m.type()) && !/404|GPU stall/.test(m.text()) && console.log(m.text().slice(0, 300)))
     await p.addInitScript(() => localStorage.setItem('cloud-field-guide-entered', 'yes'))
+    // Drawing in software has no way to compile in the background, so the app would leave out
+    // the passes it makes that way. Here it says that everything is done at once.
+    if (process.env.SOFTWARE) await p.addInitScript(() => {
+      const P = WebGL2RenderingContext.prototype, {getExtension, getProgramParameter} = P, DONE = 0x91B1
+      P.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? {COMPLETION_STATUS_KHR: DONE} : getExtension.call(this, n) }
+      P.getProgramParameter = function (prog, what) { return what === DONE || getProgramParameter.call(this, prog, what) }
+    })
     await p.goto(`http://127.0.0.1:${s.address().port}/`, {timeout: 120000})
     await p.waitForFunction(() => window.B?.ready !== undefined && document.querySelector('#status').hidden, null, {timeout: 120000, polling: 200})
     await p.evaluate(() => { window.STOP = 1; B.size(64, 40) })
@@ -71,7 +80,9 @@ try {
   const at = (a, k) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))], percent = v => `${v < 1 ? '' : '+'}${((v - 1) * 100).toFixed(1)}%`
   const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1]
   for (const name of names) {
-    for (const p of pages) await p.evaluate(([o, w, h]) => { B.put(o); B.size(64, 40); B.time(0, 3); B.size(w, h); B.time(0, 3) }, [SCENES[name], W, H])
+    for (const p of pages) await p.evaluate(([o, w, h]) => { B.put(o); B.size(64, 40); B.time(0, 3); B.size(w, h); B.time(0, 3); B.size(64, 40) }, [SCENES[name], W, H])
+    for (const p of pages) await p.waitForFunction(() => B.rested(), null, {timeout: 120000, polling: 100})
+    for (const p of pages) await p.evaluate(([w, h]) => { B.size(w, h); B.time(0, 1) }, [W, H])
     // Turn by turn, so that a warm machine slows all of them alike.
     const got = pages.map(() => [[], []]), part = Math.max(1, Math.min(4, N)), ratios = pages.map(() => [])
     for (let k = 0, turn = 0; k < N; k += part, turn++) {

@@ -16,7 +16,7 @@ const PATCHES = [
   // cloudy (by its sign; its size is how far the other side has cleared) and how far the layer can be seen. For a cloud that is
   // no layer, cut.z is how far it has evaporated, up to 1. slab: the heights it
   // fills, so the empty air around it is skipped. Scene kilometres.
-  ['uniform vec2 resolution,angles,subpixel;', 'uniform vec4 cut;\nuniform vec2 slab,rim;\nuniform float torn;\nuniform vec2 resolution,angles,subpixel;'],
+  ['uniform vec2 resolution,angles,subpixel;', 'uniform vec4 cut;\nuniform vec2 slab,rim;\n#ifdef WHOLE\n#define SIDE 0.\nconst float torn=0.;\n#else\n#define SIDE cut.z\nuniform float torn;\n#endif\nuniform vec2 resolution,angles,subpixel;'],
   // rim: how far down the horizon lies from here, and how thin the bright air
   // above it looks. The engine's own sky is that of an eye below 7 km.
   ['float y=ray.y+.047;', 'float y=ray.y+rim.x;'],
@@ -29,16 +29,16 @@ const PATCHES = [
     bounds=vec2(max(bounds.x,min(sheet.x,sheet.y)),min(bounds.y,max(sheet.x,sheet.y)));`],
   ['max(.0,run-6.*reach())*.019', 'max(.0,run-6.*reach())*.009'],
   ['smoothstep(7.*reach(),38.*reach(),travel)', 'smoothstep(.15*cut.w,.95*cut.w,travel)'],
-  ['float d=(read<0.?textureLod(field,coord(p),0.).r:read)-.5;', `float d=(read<0.?textureLod(field,coord(p),0.).r:read)-.5;
+  ['float d=textureLod(field,coord(p),0.).r-.5;', `float d=textureLod(field,coord(p),0.).r-.5;
     float veil=1.;
     if(blanket()){
       vec3 raw=eye+(t+jitter*ds)*rd;
       // Only near an edge or a front, where there is one. The noise that frays them
       // reaches less than 20 km, and at rest a layer has neither.
-      if(torn>0.&&raw.z-cut.x<20.||cut.z!=0.&&(raw.x-cut.y)*sign(cut.z)<20.){
+      if(torn>0.&&raw.z-cut.x<20.||SIDE!=0.&&(raw.x-cut.y)*sign(SIDE)<20.){
       float rag=15.*(noise3(raw*.043).r-.5)+(kind==8?1.5:7.)*(noise3(raw*.15).g-.5);
       float inside=raw.z-cut.x+rag;
-      float past=cut.z==0.?1e3:(raw.x-cut.y)*sign(cut.z)+rag,gone=abs(cut.z);
+      float past=SIDE==0.?1e3:(raw.x-cut.y)*sign(SIDE)+rag,gone=abs(SIDE);
       // Cells shrink and part towards the edge. A smooth veil thins out in streaks.
       if(kind==8){
         float streak=5.*(noise3(raw*vec3(.05,.3,.55)).r-.5);
@@ -47,23 +47,23 @@ const PATCHES = [
       }
     }else{
       // A cloud too long to leave the view evaporates instead.
-      d-=cut.z;
+      d-=SIDE;
       vec2 wall=abs(coord(p).xz-.5);
       // The noise moves this by .048 at most.
       if(max(wall.x,wall.y)>.36)d-=.8*smoothstep(.41,.5,max(wall.x,wall.y)+.12*(.5*(noise3(p*.21).r-.5)+.3*(noise3(p*.63).g-.5)));
     }`],
   // Falling ice (cirrus, virga) thins out in streaks towards the edge.
   ['float extent(vec3 p){return 1.;}', `float extent(vec3 p){
-    if(torn<=0.&&cut.z==0.)return 1.;
+    if(torn<=0.&&SIDE==0.)return 1.;
     float rag=15.*(noise3(p*.043).r-.5)+4.*(noise3(p*.15).g-.5);
     float inside=p.z-cut.x+rag;
-    float past=cut.z==0.?1e3:(p.x-cut.y)*sign(cut.z)+rag,streak=5.*(noise3(p*vec3(.05,.3,.55)).r-.5);
+    float past=SIDE==0.?1e3:(p.x-cut.y)*sign(SIDE)+rag,streak=5.*(noise3(p*vec3(.05,.3,.55)).r-.5);
     // From afar, edge on, it would be too faint to find. It is drawn denser
     // there, and eases to its own strength as the eye passes the edge.
-    return mix(1.,smoothstep(-2.,3.,inside+streak),torn)*mix(1.,smoothstep(-2.,3.,past+streak),abs(cut.z))*(1.+1.5*torn*smoothstep(-14.,4.,cut.x-eye.z));
+    return mix(1.,smoothstep(-2.,3.,inside+streak),torn)*mix(1.,smoothstep(-2.,3.,past+streak),abs(SIDE))*(1.+1.5*torn*smoothstep(-14.,4.,cut.x-eye.z));
   }`],
   // Rain that falls from a whole layer ends where the layer does.
-  ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(cut.z)),abs(cut.z));`],
+  ['.r-.5)):1.;', `.r-.5)):mix(1.,smoothstep(0.,6.,p.z-cut.x),torn)*mix(1.,smoothstep(0.,6.,(p.x-cut.y)*sign(SIDE)),abs(SIDE));`],
   ['float k=mask(d);\n    if(k>.0002)', 'float k=mask(d)*veil*veil;\n    if(k>.0002)']
 ]
 export async function createLayer(arrived, first) {
