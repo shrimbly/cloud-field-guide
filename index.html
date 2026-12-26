@@ -94,6 +94,8 @@
   #loading.done { pointer-events: none } #loading.done :is(p, button span) { opacity: 0; transition: opacity .45s ease-out }
   /* The cloud stays until the sky before the real one has gone, or that would show through it. */
   #loading.seen div { opacity: 0; transition: transform 1s cubic-bezier(.4, 0, .2, 1), opacity .8s .6s cubic-bezier(.4, 0, .4, 1) }
+  /* On phones the cloud must stay just where it is. */
+  @media (max-width: 760px), (max-height: 480px) { #loading { --near: 1 } }
   @media (prefers-reduced-motion: reduce) { #loading { --near: 1 } #loading h1 span { animation: none } #loading.done h1 { opacity: 0; transition: opacity .4s } .seen #veil::after { transform: none } }
 </style>
 <script>
@@ -174,17 +176,17 @@
   loadingAt(0)
   // Without it, or on a browser that cannot do this, there is the sky and the words.
   try {
-    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=82')
+    const canvas = document.querySelector('#loading canvas'), worker = window.loadingCloud = new Worker('loading/cloud.js?v=83')
     const {width, height} = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 1100 / width)
     canvas.width = Math.round(width * k); canvas.height = Math.round(height * k)
     const off = canvas.transferControlToOffscreen()
     film.then(film => worker.postMessage({canvas: off, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}, [off])).catch(() => {})
   } catch {}
 </script>
-<link rel="stylesheet" href="style.css?v=82">
+<link rel="stylesheet" href="style.css?v=83">
 <!-- Everything the first cloud needs, named here so that it comes at once and not file by file
      as each asks for the next. tests/files.test.mjs keeps the list right. -->
-<link rel="modulepreload" href="viewer.mjs?v=82">
+<link rel="modulepreload" href="viewer.mjs?v=83">
 <link rel="modulepreload" href="core.mjs">
 <link rel="modulepreload" href="vendor/engine/index.mjs">
 <link rel="modulepreload" href="vendor/engine/library.mjs">
@@ -235,6 +237,6 @@
   <div id="ui" inert></div>
   <button id="restore" aria-label="Show controls" data-tip="Show controls" data-key="H"></button>
 </main>
-<script type="module" src="viewer.mjs?v=82" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
+<script type="module" src="viewer.mjs?v=83" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
 <script defer src="/_vercel/insights/script.js"></script>
