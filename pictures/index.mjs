@@ -1,6 +1,6 @@
 // Made by scripts/make-pictures.mjs
 export const drawn = {
- "look": "q5tchu",
+ "look": "nm3b2e",
  "files": {
   "cirrus|alpine|18|fibratus|": "cirrus-fibratus-alpine.jpg",
   "cirrus|silver|18|fibratus|": "cirrus-fibratus-silver.jpg",

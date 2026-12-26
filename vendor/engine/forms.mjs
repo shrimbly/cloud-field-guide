@@ -272,35 +272,42 @@ function lip({puff,rand,jitter}){
   }
 }
 // Fluctus. Wind shear along the top of a cloud lifts it into a row of waves
-// that lean over, curl and break. They are evenly spaced and short-lived, so
-// one end of the row is only rising while the other has begun to fall apart.
+// that lean over, curl and break. They are evenly spaced and short-lived: at
+// the upwind end they only swell, and at the other they are thrown right over.
+// The flow that shapes them is smooth, so each is one clean sweep from trough
+// to crest, and the crest thins out to a tip over a clear hollow.
 function breakers({puff,rand,jitter},{thick=.3,rough=0}){
-  const bend=rand()*6.28, n=5+Math.floor(rand()*2), gap=10.8/n;
-  // The layer they rise from runs on past them.
-  for(let i=0;i<230;i++){
-    const x=jitter(4.95), z=jitter(2.1), e=Math.max(.15,(1-(z/3.1)**4)*(1-(x/6.3)**6));
-    puff(x,.72+.1*Math.sin(x*.8+bend)+.05*z+jitter(.09),z,.3+rand()*.8,thick*e*(.35+rand()*.4),.3+rand()*.6,.12);
+  const bend=rand()*6.28, n=6, gap=1.62, y0=.8, top=y0+thick*.35;
+  // Crests are not ruled lines, but they are nearly parallel.
+  const sway=z=>.07*Math.sin(z*.9+bend)+.03*z;
+  // The layer they rise from is thin and uneven. It runs on past them and
+  // frays out into streaks along the wind.
+  const fade=(x,z)=>Math.max(0,1-Math.abs(x/5.5)**2.4)*Math.max(0,1-(z/2.6)**4);
+  for(let i=0;i<330;i++){
+    const x=jitter(4.85), z=jitter(2.1), e=fade(x,z)*(.7+.3*Math.sin(x*1.7+z*1.3+bend));
+    puff(x,y0-.05+.06*Math.sin(x*.8+bend)+jitter(.05),z,.35+rand()*.6,.03+thick*e*(.3+rand()*.42),.12+(.15+rand()*.4)*e,.08);
+  }
+  for(let i=0;i<110;i++){
+    const x=jitter(4.85), z=jitter(2.2);
+    puff(x,y0-thick*fade(x,z)*(.5+rand()*.7)+jitter(.04),z,.3+rand()*.5,.035+rand()*.05,.08+rand()*.14,.07);
   }
   for(let i=0;i<n;i++){
-    // Rising, breaking, falling apart.
-    const age=(i+.4+jitter(.25))/n, peak=Math.sin(Math.PI*Math.min(1,.18+age*.9)), a=gap*(.32+.34*peak)*(.88+rand()*.24);
-    const cx=-5.2+(i+.5)*gap+jitter(.16*gap), turn=(.4+.95*Math.min(1,age*1.45))*Math.PI, torn=Math.max(0,age-.62)*2.2;
-    const y0=.72+thick*.6;
-    // No two rolls are equally long, and their ends fray.
-    const mid=jitter(.35), long=1.35+rand()*.5;
-    for(let z=mid-long;z<=mid+long;z+=.17){
-      const end=Math.abs(z-mid)/long, w=.25+.75*Math.max(0,1-end**3)**.5;
-      if(rand()<(end-.7)*2)continue;
-      const off=.1*Math.sin(z*.8+bend+i*.7), r=.6*a*w;
-      if(rand()<torn*.45)continue;
-      // The back of the wave climbs, then a thinning crest bends over a hollow.
-      for(let t=0;t<=1;t+=.035){
-        const q=Math.PI*1.06-turn*t, rr=r*(1-.38*t), b=a*(.17*(1-t)**.9+.045)*(.8+rand()*.4)*(1+rough*.35);
-        if(rand()<torn*t*.6)continue;
-        puff(cx+off+rr*Math.cos(q)*1.3+.2*a*t+jitter(.05*a),y0+.16*a+rr*Math.sin(q)+.2*a*Math.min(1,3*t)+jitter(.03*a),z+jitter(.08),b*1.15,b,.2,.05);
+    const age=(i+.5+jitter(.15))/n, h=1.0*Math.min(1,.5+age*.9)*(.93+rand()*.14)*(i===n-1?.85:1);
+    const cx=(i-(n-1)/2)*gap-.2+jitter(.08), curl=(.7+.6*Math.min(1,age*1.2))*Math.PI, mid=jitter(.2), long=1.3+rand()*.35, p=rand()*6.28;
+    for(let z=mid-long;z<=mid+long;z+=.15){
+      // Towards its ends a wave is lower, and has not curled as far. It stops
+      // short there: rounded off, it would look like a ball of wool.
+      const end=Math.max(0,1-(Math.abs(z-mid)/long)**5), a=h*(.72+.28*end)*(1+.04*Math.sin(z*2.3+p)), turn=curl*(.65+.35*end), x=cx+sway(z);
+      // The long slope behind it steepens towards the crest.
+      for(let u=-1.8;u<=-.22;u+=.06){
+        const f=(u+1.8)/1.58, tall=a*(.03+.68*f**1.9);
+        puff(x+u*a,top-.06+tall*.5,z,.1*a+.03,.06+tall*.5,.24,.07);
       }
-      // The slope behind it, down to the trough.
-      for(let k=0;k<4;k++)puff(cx+off-r*(1.75-.28*k),y0-.1+.075*a*k*k*.6,z,.3*a,(.1+.05*k)*a,.22,.1);
+      // The crest is thrown over a hollow, ever thinner, and ends in a tip.
+      for(let t=0;t<=1;t+=.02){
+        const q=Math.PI*1.2-turn*t, r=a*(.5-.24*t**1.5), b=a*(.15*(1-t)**.8+.025)*(.55+.45*end)*(1+rough*jitter(.3));
+        puff(x+a*(.24+.07*t)+r*1.14*Math.cos(q),top+a*(.46+.08*t)+r*Math.sin(q),z,Math.max(.075,b*1.15),Math.max(.05,b),.24,.05);
+      }
     }
   }
 }

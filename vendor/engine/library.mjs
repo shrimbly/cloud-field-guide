@@ -3,7 +3,7 @@ import {genera,classify,label,admits,clash} from './taxonomy.mjs';
 // Seen from underneath, near enough to read the base.
 const under={focus:[0,1,0],distance:6,pitch:.5,gaze:.46,fov:62};
 // A detached bank with breaking waves along its top, seen from the side.
-const bank={kind:3,span:[12.6,3.6,6.6],center:1.5,relief:2.2,focus:[0,1.35,0],distance:11,pitch:.04,gaze:.04,fov:38};
+const bank={kind:3,span:[12.6,3.6,6.6],center:1.5,relief:1.5,focus:[0,1.35,0],distance:16,pitch:.04,gaze:.04,fov:27};
 // A solid deck for features that belong to the base of a layer.
 const deck={kind:8,span:[21,5,21],center:1.5,relief:.8,...under};
 // Each family's variants list what its recipe can draw. `given` are the
@@ -13,7 +13,7 @@ export const clouds = {
   cumulus: {kind:0, name:'Cumulus', span:[11.6, 7.5, 11.6], center:2.4, focus:[0,1.75,0], distance:9.6, pitch:.23, fov:40.5, extinction:36,
     taxon:{genus:'cumulus',species:'humilis'}, variants:{species:['humilis','mediocris','congestus','fractus'], varieties:['radiatus'],
       features:{humilis:['fluctus'],mediocris:['pileus','velum'],congestus:['virga','praecipitatio','arcus','tuba','pileus','velum','pannus']},
-      forms:{'humilis+fluctus':{...bank,relief:3.2,extinction:22},'congestus+pileus':{focus:[0,5,0],distance:11,pitch:.2},'congestus+tuba':{base:1.3,focus:[0,1.2,0],distance:10.5,pitch:.12,gaze:.1},humilis:{focus:[0,1,0],pitch:.17,distance:9},congestus:{span:[11.6,10.5,11.6],center:3.9,focus:[0,3.4,0],distance:14.5,pitch:.2,rain:[0,0,1.7,2.4],drops:[-1.25,.5,.3]},
+      forms:{'humilis+fluctus':{...bank,relief:2,extinction:22},'congestus+pileus':{focus:[0,5,0],distance:11,pitch:.2},'congestus+tuba':{base:1.3,focus:[0,1.2,0],distance:10.5,pitch:.12,gaze:.1},humilis:{focus:[0,1,0],pitch:.17,distance:9},congestus:{span:[11.6,10.5,11.6],center:3.9,focus:[0,3.4,0],distance:14.5,pitch:.2,rain:[0,0,1.7,2.4],drops:[-1.25,.5,.3]},
         fractus:{kind:5,span:[14,4,14],center:1.2,relief:1.5,focus:[0,1.3,0],distance:6,pitch:.5,fov:55,extinction:10},
         'humilis+radiatus':{kind:5,span:[21,5,21],center:1.4,relief:.7,focus:[0,1.1,0],distance:9,pitch:.5,fov:58,extinction:30},
         'mediocris+radiatus':{kind:5,span:[21,6,21],center:1.7,relief:.75,focus:[0,1.4,0],distance:9,pitch:.5,fov:58,extinction:30}}}},
@@ -28,7 +28,7 @@ export const clouds = {
   // Kind 12 is falling ice (see ice.mjs): an open sheet, seen from below.
   cirrus: {kind:12, name:'Cirrus', span:[20,4,20], center:3, focus:[0,3,0], distance:7, pitch:.6, fov:58, extinction:.95,
     taxon:{genus:'cirrus',species:'fibratus'}, variants:{species:['fibratus','uncinus','spissatus','castellanus','floccus'],
-      varieties:['intortus','radiatus','vertebratus','duplicatus'], features:{spissatus:['mamma','fluctus']}, forms:{'spissatus+mamma':{extinction:3.4,hang:[1,.75,.4],distance:5.5},'spissatus+fluctus':{...bank,relief:3.4,extinction:3.2},uncinus:{extinction:1},spissatus:{extinction:2.6},castellanus:{kind:11,span:[12,4,12],extinction:9},floccus:{extinction:1.2}}}},
+      varieties:['intortus','radiatus','vertebratus','duplicatus'], features:{spissatus:['mamma','fluctus']}, forms:{'spissatus+mamma':{extinction:3.4,hang:[1,.75,.4],distance:5.5},'spissatus+fluctus':{...bank,relief:1.8,extinction:3.2},uncinus:{extinction:1},spissatus:{extinction:2.6},castellanus:{kind:11,span:[12,4,12],extinction:9},floccus:{extinction:1.2}}}},
   lenticular: {kind:3, name:'Lenticular', span:[18,8,14], center:2, focus:[0,1.7,0], distance:10.5, pitch:.16, fov:36, extinction:19, relief:0,
     taxon:{genus:'altocumulus',species:'lenticularis'}},
   stratocumulus: {kind:5, name:'Stratocumulus', span:[21,6,21], center:1.1, focus:[0,1.25,0], distance:7.6, pitch:-.39, fov:51, extinction:26, relief:.5, thin:.06,
@@ -49,7 +49,7 @@ export const clouds = {
     taxon:{genus:'altocumulus',species:'stratiformis'}, variants:{species:['stratiformis','lenticularis','castellanus','floccus','volutus'],
       varieties:['translucidus','perlucidus','opacus','duplicatus','undulatus','radiatus','lacunosus'],
       features:{stratiformis:['mamma','virga','asperitas','fluctus','cavum'],castellanus:['virga'],floccus:['virga']}, given:{floccus:['virga']},
-      forms:{'stratiformis+mamma':{...deck,span:[14,4,14],center:1.2,extinction:16,hang:[1,.66,.42],distance:5},'stratiformis+asperitas':{...deck,span:[14,4,14],center:1.2,gaze:.36,extinction:13,hang:[2,1.3,.44],distance:5},'stratiformis+fluctus':{...bank,relief:2.6,extinction:9},
+      forms:{'stratiformis+mamma':{...deck,span:[14,4,14],center:1.2,extinction:16,hang:[1,.66,.42],distance:5},'stratiformis+asperitas':{...deck,span:[14,4,14],center:1.2,gaze:.36,extinction:13,hang:[2,1.3,.44],distance:5},'stratiformis+fluctus':{...bank,relief:1.1,extinction:15},
         'stratiformis+cavum':{hole:[0,.2,1.75,1.2],gaze:.5},
         lenticularis:{kind:3,relief:0,extinction:22,thin:.12,span:[16,5,14],focus:[0,.85,0],distance:9.5,pitch:.12,fov:40},castellanus:{extinction:34,focus:[0,1.2,0],distance:6.5,pitch:.4,fov:50},volutus:{kind:3,relief:1,extinction:22,thin:.12,span:[150,5,7],focus:[0,1,0],distance:9,pitch:.13,yaw:-.86,fov:46},floccus:{kind:11,span:[10,5,10],center:.9,focus:[0,1,0],distance:7,pitch:.62,fov:58,extinction:6.5,relief:2}}}},
   // Genera added from the International Cloud Atlas. Kind 8 is a smooth veil,
