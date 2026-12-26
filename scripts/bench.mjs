@@ -68,13 +68,24 @@ try {
     return p
   }))
   console.log(await pages[0].evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER) }), `${W}x${H}, ${N} frames`)
-  const mid = a => a.sort((x, y) => x - y)[a.length >> 1]
+  const at = (a, k) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))], percent = v => `${v < 1 ? '' : '+'}${((v - 1) * 100).toFixed(1)}%`
+  const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1]
   for (const name of names) {
     for (const p of pages) await p.evaluate(([o, w, h]) => { B.put(o); B.size(64, 40); B.time(0, 3); B.size(w, h); B.time(0, 3) }, [SCENES[name], W, H])
     // Turn by turn, so that a warm machine slows all of them alike.
-    const got = pages.map(() => [[], []]), part = Math.max(1, Math.ceil(N / 4))
-    for (let k = 0; k < N; k += part) for (const [i, p] of pages.entries()) (await p.evaluate(([k, n]) => B.time(k, n), [k, part])).forEach((a, j) => got[i][j].push(...a))
+    const got = pages.map(() => [[], []]), part = Math.max(1, Math.min(4, N)), ratios = pages.map(() => [])
+    for (let k = 0, turn = 0; k < N; k += part, turn++) {
+      const sums = []
+      // The order changes every time, so that none of them always goes first.
+      for (const i of [...pages.keys()].sort((a, b) => turn % 2 ? b - a : a - b)) {
+        const times = await pages[i].evaluate(([k, n]) => B.time(k, n), [k, part])
+        times.forEach((a, j) => got[i][j].push(...a)); sums[i] = mid(times[0].map((v, f) => v + times[1][f]))
+      }
+      sums.forEach((v, i) => ratios[i].push(v / sums[0]))
+    }
     if (shots) for (const [i, p] of pages.entries()) { mkdirSync(join(shots, String(i)), {recursive: true}); writeFileSync(join(shots, String(i), name + '.png'), Buffer.from((await p.evaluate(n => { B.time(n, 1); return document.querySelector('#sky').toDataURL('image/png') }, N)).split(',')[1], 'base64')) }
-    console.log(name.padEnd(14), got.map(([c, l]) => { const [x, y] = [mid(c), mid(l)]; return `cloud ${x.toFixed(2)} land ${y.toFixed(2)} all ${(x + y).toFixed(2)}` }).join('  |  '))
+    console.log(name.padEnd(14), got.map(([c, l]) => { const [x, y] = [mid(c), mid(l)]; return `cloud ${x.toFixed(2)} land ${y.toFixed(2)} all ${(x + y).toFixed(2)}` }).join('  |  '),
+      // Against the first copy, turn by turn: the middle, and the range that holds half of the turns.
+      ratios.slice(1).map(q => `  ${percent(at(q, .5))} (${percent(at(q, .25))} to ${percent(at(q, .75))})`).join(''))
   }
 } finally { await b.close(); servers.forEach(s => s.close()) }
