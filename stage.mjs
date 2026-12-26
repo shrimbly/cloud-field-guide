@@ -29,7 +29,7 @@ const PATCHES = [
     bounds=vec2(max(bounds.x,min(sheet.x,sheet.y)),min(bounds.y,max(sheet.x,sheet.y)));`],
   ['max(.0,run-6.*reach())*.019', 'max(.0,run-6.*reach())*.009'],
   ['smoothstep(7.*reach(),38.*reach(),travel)', 'smoothstep(.15*cut.w,.95*cut.w,travel)'],
-  ['float d=textureLod(field,coord(p),0.).r-.5;', `float d=textureLod(field,coord(p),0.).r-.5;
+  ['float d=(read<0.?textureLod(field,coord(p),0.).r:read)-.5;', `float d=(read<0.?textureLod(field,coord(p),0.).r:read)-.5;
     float veil=1.;
     if(blanket()){
       vec3 raw=eye+(t+jitter*ds)*rd;
@@ -90,6 +90,28 @@ export async function createLayer(arrived, first) {
     }
   }
   layer.engine = await createCloudRenderer(canvas, {arrived, first})
+  // The least light that gets through the cloud around a place in the picture, 0 to 255,
+  // once the GPU comes to it. x, y and reach are parts of the picture. Null if there is no answer.
+  let asked = false, buffer
+  layer.peek = async (x, y, reach) => {
+    const {width: w, height: h} = canvas, n = Math.max(1, Math.round(2 * reach * w)), side = Math.min(n, w, h), P = gl.PIXEL_PACK_BUFFER
+    if (asked) return null
+    asked = true
+    const put = (v, all) => Math.max(0, Math.min(all - side, Math.round(v * all - side / 2)))
+    buffer ??= gl.createBuffer()
+    gl.bindBuffer(P, buffer); gl.bufferData(P, 4 * side * side, gl.STREAM_READ)
+    gl.readPixels(put(x, w), put(1 - y, h), side, side, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(P, null)
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+    let state = gl.TIMEOUT_EXPIRED
+    for (let i = 0; i < 60 && state === gl.TIMEOUT_EXPIRED; i++) { await new Promise(requestAnimationFrame); state = gl.clientWaitSync(done, 0, 0) }
+    gl.deleteSync(done); asked = false
+    if (state !== gl.ALREADY_SIGNALED && state !== gl.CONDITION_SATISFIED) return null
+    const data = new Uint8Array(4 * side * side)
+    gl.bindBuffer(P, buffer); gl.getBufferSubData(P, 0, data); gl.bindBuffer(P, null)
+    return data.reduce((least, v, i) => i % 4 === 3 ? Math.min(least, v) : least, 255)
+  }
   return layer
 }
 
@@ -144,7 +166,7 @@ void main(){
 }`
 
 export function createStage(canvas) {
-  const gl = canvas.getContext('webgl2', {alpha: false, depth: false, antialias: false, preserveDrawingBuffer: true})
+  const gl = canvas.getContext('webgl2', {alpha: false, depth: false, antialias: false})
   if (!gl) throw Error('Cloud Field Guide needs WebGL 2. Enable graphics acceleration and reload.')
   const prog = gl.createProgram()
   for (const [type, src] of [[gl.VERTEX_SHADER, `#version 300 es
@@ -199,9 +221,14 @@ export function createStage(canvas) {
     }
     gl.uniform1i(U.keeping, 2)
   }
+  // The picture is not kept once it is on screen, which would cost a copy every frame.
+  // `again` draws it once more, for whoever wants to copy it.
+  let last
+  const again = () => { if (last) show(...last) }
   // layers: the canvas behind and the one in front, null when unused.
   // under: the clouds over the ground, for their shadows.
   const show = (layers, dissolve, cam, lamp, sun, under, alone = [0, 0], fades = [0, 0]) => {
+    last = [layers, dissolve, cam, lamp, sun, under, alone, fades]
     ground.set(under, lamp, sun, cam.eye, cam.centre, cam.place); planes.set(cam.planes, cam.t, lamp, cam.eye, sun, {yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, w: canvas.width, h: canvas.height})
     layers.forEach((c, i) => {
       if (!c) return
@@ -231,5 +258,5 @@ export function createStage(canvas) {
     while (fences.length && (!fences[0] || gl.clientWaitSync(fences[0], 0, 0) !== gl.TIMEOUT_EXPIRED)) gl.deleteSync(fences.shift())
     return fences.length
   }
-  return {show, waiting, get settled() { return ground.settled }}
+  return {show, again, waiting, get settled() { return ground.settled }}
 }

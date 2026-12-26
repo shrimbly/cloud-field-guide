@@ -253,12 +253,14 @@ const FADE = 500
 function leave() {
   const past = $('#past')
   past.width = sky.width; past.height = sky.height
+  stage.again()
   past.getContext('2d').drawImage(sky, 0, 0)
   past.getAnimations().forEach(a => a.cancel())
   past.animate({opacity: [1, 0]}, {duration: FADE, easing: 'ease-in-out'})
 }
 const SETTLED = 48              // frames until the grain has averaged out
 let shown = '', alike = 0
+let moving = false, place = ''  // whether the last frame moved the view
 let resting                     // the last pose drawn with nothing in motion
 let home                        // that view as it would be if it had not been moved
 // The order of the clouds in the dock and in the menus above it. What lies further
@@ -356,7 +358,8 @@ function drawView(now) {
     if (!due) here.state = state
     // The camera already belongs to the new cloud.
     if (!due || !resting) { home = homePose(here); resting = chased(refocused(restPose(here), now), now) }
-    const pose = resting
+    const pose = resting, stands = JSON.stringify(pose)
+    moving = stands !== place; place = stands
     air = mixed(here.alt, here.alt, 0)
     // The Earth is level below the view, wherever that has gone.
     centre = chase ? chase.centre : [here.x + pose.target[0] - home.target[0], here.z + pose.target[2] - home.target[2]]
@@ -539,13 +542,15 @@ const placed = s => !isLayer(s) || !!s.example || !!resolve(s.cloud, s.species, 
 const drifted = () => !trip && !focus && !chase && same(here.state, state) && (placed(here.state) ? Math.hypot(...pan) : Math.abs(pan[2])) > .02
 // Is there cloud within a few pixels of a place in the view?
 const probe = document.createElement('canvas'), lens = probe.getContext('2d', {willReadFrequently: true})
+// Far off, a cloud is a small thing to hit.
+function onMiddle(x, y, r) {
+  if (!placed(here.state) || !home) return false
+  const eye = eyeOf(resting), f = direction(resting.yaw, resting.pitch), [a, b] = project(resting, eye, home.target, sky.clientWidth, sky.clientHeight)
+  return home.target.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0) > 0 && Math.hypot(a - x, b - y) < 14 + r
+}
 function onCloud(x, y, r) {
   const {canvas} = layers.live[0], w = sky.clientWidth, h = sky.clientHeight, k = canvas.width / w, n = probe.width = probe.height = 2 * r + 1
-  // Far off, a cloud is a small thing to hit.
-  if (placed(here.state) && home) {
-    const eye = eyeOf(resting), f = direction(resting.yaw, resting.pitch), [a, b] = project(resting, eye, home.target, w, h)
-    if (home.target.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0) > 0 && Math.hypot(a - x, b - y) < 14 + r) return true
-  }
+  if (onMiddle(x, y, r)) return true
   lens.drawImage(canvas, (x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k, 0, 0, n, n)
   // The layer's alpha is how much of the sky shows through. Outside the picture there is none.
   const {data} = lens.getImageData(0, 0, n, n)
@@ -666,7 +671,13 @@ sky.addEventListener('pointerup', e => {
 sky.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || held.size || e.timeStamp - felt < 90) return
   felt = e.timeStamp
-  sky.classList.toggle('back', !!planeBy(...placeIn(e), 36) || drifted() && onCloud(...placeIn(e), 10))
+  const at = placeIn(e), show = on => sky.classList.toggle('back', on)
+  if (planeBy(...at, 36)) return show(true)
+  if (!drifted()) return show(false)
+  if (onMiddle(...at, 10)) return show(true)
+  // Reading the picture at once would hold up every frame the GPU still has to do. The
+  // cursor can wait for it.
+  layers.live[0].peek(at[0] / sky.clientWidth, at[1] / sky.clientHeight, 10 / sky.clientWidth).then(clear => { if (felt === e.timeStamp && clear !== null) show(clear < 215 && drifted()) })
 })
 
 let press
@@ -837,7 +848,7 @@ export async function start() {
       if (!paused && seen) t += Math.min(.1, (now - (last ?? now)) / 1000)
       last = now
       drawView(now)
-      if (up && !drag && !trip && layers.ready && same(here.state, state)) workOnPictures()
+      if (up && !drag && !moving && !trip && layers.ready && same(here.state, state)) workOnPictures()
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)

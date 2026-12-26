@@ -77,9 +77,11 @@ vec3 advect(vec3 p){
   vec3 q=lean(p);
   return stirred(p,q,swirls(q));
 }
-// The most there is of the cloud within reach of a point, in coarse cells (see bake.glsl).
-// The noise in stirred() moves a point by less than those cells allow for.
-uniform sampler3D nearby;
+// Made by bake.glsl. nearby: the most there is of the cloud within reach of a cell. The
+// noise in stirred() moves a point by less than that (see build() in index.mjs). around, in
+// larger cells: r is how many of them hold nothing at all, in every direction, in 255ths,
+// and g is 1 where no long step can start.
+uniform sampler3D nearby,around;
 // A layer is one tile that repeats, and the eye finds repeats at once. So the
 // sky is cut into ragged patches, and each shows a different part of the tile.
 // Rolls only slide along themselves, so they carry on from patch to patch.
@@ -398,6 +400,8 @@ vec3 meetTrails(vec3 rd,int part,vec2 bounds,float jitter){
     vec2 step=root-was;was=root;
     if(i<0)continue;
     Patches o=patches(root,.2);
+    float some=smoothstep(-.06,-.015,.028*span.x*o.thin)*smoothstep(0.,.05,f);
+    if(some<=0.)continue;
     vec2 at=root/fall.z+.5,dx=step/fall.z;
     vec2 dy=vec2(-step.y,step.x)/max(length(step),1e-5)*max(pixel*t,strung.w*f)/fall.z;
     float k=0.;
@@ -409,7 +413,7 @@ vec3 meetTrails(vec3 rd,int part,vec2 bounds,float jitter){
       float life=clamp(1.-strung.y*(.5-2.4*(c.b-.5)),.2,1.);
       k+=w*2.*c.r*pow(max(0.,1.-f/life),strung.z)*(1.+1.2*(c.g-.5));
     }
-    k*=smoothstep(-.06,-.015,.028*span.x*o.thin)*smoothstep(0.,.05,f);
+    k*=some;
     sum+=k;mean+=k*t;
   }
   if(sum<=0.)return vec3(-1.);
@@ -547,6 +551,7 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
   float vacant=min(.4,.25*min(coarse.x,min(coarse.y,coarse.z)));
   // Below this a point is clear of the cloud, whatever its relief does.
   float skirt=.15*textureStrength()*min(1.48,erosion*.74)+(rolled()?FOLDS:0.),empty=.5-skirt-.016-.004;
+  vec3 cellsOf=vec3(textureSize(around,0));
   // Patches change slowly, so one lookup serves a short stretch of the ray.
   Patches o;
   float known=-1.;
@@ -575,13 +580,26 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
     // the ray can cross it in long steps.
     if(!blanket()){
       vec3 open=eye+t*rd;
+      vec3 at=coord(open);
+      vec2 cell=textureLod(around,at,0.).rg;
+      if(cell.r>0.&&!rolled()&&!fine()){
+        // The steps of the next line, up to where the clear cells end, all at once.
+        float clear=cell.r*255.;
+        at*=cellsOf;
+        vec3 way=rd/span*cellsOf,room=mix(at-floor(at),1.-(at-floor(at)),step(0.,rd))+clear-1.;
+        vec3 gap=room/max(abs(way),1e-6);
+        float far=min(gap.x,min(gap.y,gap.z));
+        if(stepSize*(1.+.04*(t+far))<vacant){far+=t;do t+=vacant;while(t<far);continue;}
+      }
       if(rolled()){
         // How far to one side of the roll this is, and how fast the ray closes in.
         float side=abs(open.z-bend(open.x).z)-.4*span.z;
         if(side>0.){t+=max(ds,side/(abs(rd.z)+(abs(course.x)+course.y*course.z)*abs(rd.x)));continue;}
       }
-      if(textureLod(field,coord(open),4.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,vacant);continue;}
-      if(textureLod(field,coord(open),3.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,.5*vacant);continue;}
+      if(cell.g<1.){
+        if(textureLod(field,coord(open),4.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,vacant);continue;}
+        if(textureLod(field,coord(open),3.).r<.002&&(!fine()||clearOfParts(open))){t+=max(ds,.5*vacant);continue;}
+      }
     }
     vec3 p=eye+(t+jitter*ds)*rd;
     if(blanket())p=advect(p);
@@ -591,7 +609,7 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
       if(textureLod(nearby,coord(stirred(p,q,vec4(.5))),0.).r<empty&&(!fine()||clearOfParts(p))){t+=ds;continue;}
       p=stirred(p,q,swirls(q));
     }
-    float seam=0., extra=-1.;
+    float seam=0., extra=-1., read=-1.;   // read: the field at p, where it is known already
     if(fine()&&!blanket())extra=parts(p);
     if(hole.z>0.)seam=-.9*cleared(p);
     float gap=seam;
@@ -599,13 +617,13 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
       // Where patches meet, clouds of each shrink away past the border.
       if(t>known){o=patches(p.xz,.2);known=t+.012*span.x;}
       vec3 at=p;
-      float best=-9.,sum=0.,sheet=0.;
+      float best=-9.,sum=0.,sheet=0.;read=-1.;
       for(int j=0;j<3;j++)if(o.weight[j]>0.){
         vec3 q=at+vec3(o.shift[j].x,0.,o.shift[j].y);
         float lost=-.7*(1.-o.weight[j])*(1.-o.weight[j]);
-        float here=o.weight[j]>=1.&&o.weight.x+o.weight.y+o.weight.z<=1.?0.:textureLod(field,coord(q),0.).r+lost;
+        float found=o.weight[j]>=1.&&o.weight.x+o.weight.y+o.weight.z<=1.?-1.:textureLod(field,coord(q),0.).r,here=found<0.?0.:found+lost;
         sum+=o.weight[j];sheet+=o.weight[j]*(here-lost);
-        if(here>best){best=here;p=q;seam=lost;}
+        if(here>best){best=here;p=q;seam=lost;read=found;}
       }
       // An unbroken veil has no gaps to hide a border, so there patches blend.
       if((kind==7||kind==8)&&best!=0.)seam=sheet/sum-best+seam;
@@ -618,7 +636,7 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
       // And the whole layer is thicker in some regions than in others.
       if(kind!=8)seam+=(kind==9?.007:.028)*span.x*o.thin*mix(.3,1.,loose.x*loose.y)*min(1.,relief*2.);
     }
-    float d=textureLod(field,coord(p),0.).r-.5;
+    float d=(read<0.?textureLod(field,coord(p),0.).r:read)-.5;
     d+=seam;
     if(d< -skirt-.016&&extra<-.018){
       // Well clear of a layer the field is a fair guide to the way ahead.

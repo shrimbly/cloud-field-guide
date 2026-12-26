@@ -135,7 +135,7 @@ export function unpack(b,n=96){
   }
   return out;
 }
-const shapeSize=[160,112,160],lightSize=[96,72,96],nearSize=shapeSize.map(n=>n/4);
+const shapeSize=[160,112,160],lightSize=[96,72,96],nearSize=shapeSize.map(n=>n/2),aroundSize=shapeSize.map(n=>n/4);
 
 // The renderer owns its WebGL2 context. No DOM, input events or animation loop.
 // Genera whose precipitation falls in shafts rather than all over.
@@ -196,6 +196,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
         else if(type===gl.FLOAT_VEC4)gl.uniform4fv(loc,value);
         else if(type===gl.FLOAT_VEC3)gl.uniform3fv(loc,value);
         else if(type===gl.FLOAT_VEC2)gl.uniform2fv(loc,value);
+        else if(type===gl.INT_VEC3)gl.uniform3iv(loc,value);
         else gl.uniform1i(loc,value);
       }
     };
@@ -262,19 +263,20 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     return {tex,size};
   }
   const field=volume(2,shapeSize,gl.RG8), light=volume(3,lightSize,gl.RGBA8);
-  // How much cloud there is at most around a point, at a quarter of the size.
-  const [near,cellsNear]=[9,10].map(unit=>{
+  // What there is around each point, at a half and a quarter of the size (see bake.glsl).
+  const [near,around]=[[9,nearSize],[11,aroundSize]].map(([first,size])=>[0,1].map(i=>{
+    const unit=first+i;
     const tex=texture(unit,V,false);
     for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(V,f,gl.NEAREST);
-    gl.texStorage3D(V,1,gl.R8,...nearSize);
-    return {tex,size:nearSize};
-  });
+    gl.texStorage3D(V,1,gl.RG8,...size);
+    return {tex,size};
+  }));
   const layers=make('Framebuffer');
   const attachments=[0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i);
   // Asking for the status waits for everything the GPU still has to do, so it is
   // asked now and not while a volume is built on the way to another cloud.
   gl.bindFramebuffer(F,layers);
-  for(const {tex} of [field,light,near]){
+  for(const {tex} of [field,light,near[0],around[0]]){
     for(let a=0;a<4;a++)gl.framebufferTextureLayer(F,attachments[a],tex,0,a);
     if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)
       throw Error('Cannot render volume slices on this WebGL device.');
@@ -288,11 +290,11 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
   gl.bindFramebuffer(F,null);
   gl.disable(gl.DITHER);
   const triangle=()=>gl.drawArrays(gl.TRIANGLES,0,3);
-  function* bakeVolume({tex,size},unit,use,params){
+  function* bakeVolume({tex,size},unit,use,params,rest=true){
     const values={...params,texel:size.map(x=>1/x)};
     for(let z=0;z<size[2];z+=4){
       if(z%32===0){
-        if(z)yield;
+        if(z&&use!==survey)yield;
         gl.bindFramebuffer(F,layers);
         gl.drawBuffers(attachments);
         gl.viewport(0,0,size[0],size[1]);
@@ -302,8 +304,9 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
       use(values);
       triangle();
     }
-    yield;
+    if(rest)yield;
     gl.bindFramebuffer(F,null);
+    if(use===survey)return;
     gl.activeTexture(gl.TEXTURE0+unit);
     gl.generateMipmap(V);
   }
@@ -366,7 +369,7 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
     }
     const sun=direction(bearing*rad,elevation*rad);
     const common={span,kind,anvil,relief,hang,sunk:extras.sunk??[0,0,0,0],course:extras.course??[0,0,0,0],rags:s.features.includes('pannus')||s.cloud==='cumulonimbus'&&s.features.includes('cauda')?1:0,front:s.cloud==='cumulonimbus'&&s.features.includes('flumen')?3:s.cloud==='cumulonimbus'&&s.features.includes('cauda')?2:s.features.includes('arcus')||s.features.includes('flumen')?1:0,origin:[0,center,0],offset,sun,extinction:extinction*density*sheer,
-      erosion,cells:0,form:1,field:2,lighting:3,history:4,nearby:9};
+      erosion,cells:0,form:1,field:2,lighting:3,history:4,nearby:9,around:11};
     const fieldID=[formID,erosion].join();
     if(fieldID!==fieldKey){
       const repeats=[5,7,8,9,11,12].includes(kind);
@@ -380,8 +383,13 @@ export async function createCloudRenderer(canvas,{general=false,arrived,first}={
       fieldKey='';
       yield* bakeVolume(field,2,prepare,common);
       if(!repeats){
-        yield* bakeVolume(cellsNear,10,survey,{...common,first:1,most:9});
-        yield* bakeVolume(near,9,survey,{...common,first:0,most:10});
+        // The noise in stirred() (trace.glsl) moves a point by up to this much, in km, and
+        // the field is read between its samples. In cells of two samples.
+        const strong={3:.132,4:.305}[kind]??1, eddy=.5*strong*(.174+.21*Math.abs(s.swirl)), rise=.11*Math.abs(s.lift);
+        const widen=[eddy,eddy+rise,eddy].map((km,i)=>Math.ceil((km/span[i]*shapeSize[i]+.5)/2));
+        // Four passes each, back and forth, so that the last is in unit 9 or 11.
+        for(const [unit,reach,maps] of [[9,widen,near],[11,[0,0,0],around]])for(let pass=0;pass<4;pass++)
+          yield* bakeVolume(maps[1-pass%2],unit+1-pass%2,survey,{...common,pass,widen:reach,most:unit+pass%2},pass%2);
       }
       fieldKey=fieldID;
     }

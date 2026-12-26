@@ -46,7 +46,7 @@ const serve = async folder => {
     try {
       if (p.includes('..')) throw 0
       let body = readFileSync(join(folder, p))
-      if (p === '/core.mjs') body = body.toString().replace('export async function start()', DOOR).replace(/workOnPictures\(\)\s+requestAnimationFrame\(tick\)/, ';\n      if (!window.STOP) requestAnimationFrame(tick)').replace(/await cleared\n[^\n]*createLayer\([^\n]*\n/, 'await cleared; return\n')
+      if (p === '/core.mjs') body = body.toString().replace('Math.sqrt(1e6 /', 'Math.sqrt(3e3 /').replace('export async function start()', DOOR).replace(/workOnPictures\(\)\s+requestAnimationFrame\(tick\)/, ';\n      if (!window.STOP) requestAnimationFrame(tick)').replace(/await cleared\n[^\n]*createLayer\([^\n]*\n/, 'await cleared; return\n')
       r.writeHead(200, {'content-type': types[extname(p)] ?? 'application/octet-stream'}); r.end(body)
     } catch { r.writeHead(404); r.end() }
   }).listen(0, '127.0.0.1')
@@ -56,18 +56,17 @@ const serve = async folder => {
 const servers = await Promise.all(copies.map(serve))
 const b = await chromium.launch({executablePath: shell, args: process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']})
 try {
-  const pages = []
-  for (const s of servers) {
+  const pages = await Promise.all(servers.map(async s => {
     const p = await b.newPage({viewport: {width: 1000, height: 640}, reducedMotion: 'reduce'})
-    p.on('pageerror', e => console.log('ERROR', e.stack))
+    p.on('pageerror', e => { console.log('ERROR', e.stack); process.exit(1) })
     p.on('console', m => /error|warn/.test(m.type()) && !/404|GPU stall/.test(m.text()) && console.log(m.text().slice(0, 300)))
     await p.addInitScript(() => localStorage.setItem('cloud-field-guide-entered', 'yes'))
-    await p.goto(`http://127.0.0.1:${s.address().port}/`)
+    await p.goto(`http://127.0.0.1:${s.address().port}/`, {timeout: 120000})
     await p.waitForFunction(() => window.B?.ready !== undefined && document.querySelector('#status').hidden, null, {timeout: 120000, polling: 200})
     await p.evaluate(() => { window.STOP = 1; B.size(64, 40) })
     await p.waitForFunction(() => { B.idle(); return B.ready }, null, {timeout: 120000, polling: 60})
-    pages.push(p)
-  }
+    return p
+  }))
   console.log(await pages[0].evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER) }), `${W}x${H}, ${N} frames`)
   const mid = a => a.sort((x, y) => x - y)[a.length >> 1]
   for (const name of names) {
@@ -75,7 +74,7 @@ try {
     // Turn by turn, so that a warm machine slows all of them alike.
     const got = pages.map(() => [[], []]), part = Math.max(1, Math.ceil(N / 4))
     for (let k = 0; k < N; k += part) for (const [i, p] of pages.entries()) (await p.evaluate(([k, n]) => B.time(k, n), [k, part])).forEach((a, j) => got[i][j].push(...a))
-    if (shots) for (const [i, p] of pages.entries()) { mkdirSync(join(shots, String(i)), {recursive: true}); writeFileSync(join(shots, String(i), name + '.png'), Buffer.from((await p.evaluate(() => document.querySelector('#sky').toDataURL('image/png'))).split(',')[1], 'base64')) }
+    if (shots) for (const [i, p] of pages.entries()) { mkdirSync(join(shots, String(i)), {recursive: true}); writeFileSync(join(shots, String(i), name + '.png'), Buffer.from((await p.evaluate(n => { B.time(n, 1); return document.querySelector('#sky').toDataURL('image/png') }, N)).split(',')[1], 'base64')) }
     console.log(name.padEnd(14), got.map(([c, l]) => { const [x, y] = [mid(c), mid(l)]; return `cloud ${x.toFixed(2)} land ${y.toFixed(2)} all ${(x + y).toFixed(2)}` }).join('  |  '))
   }
 } finally { await b.close(); servers.forEach(s => s.close()) }
