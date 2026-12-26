@@ -15,9 +15,9 @@ const LOW = [.1, .5]            // birds are at their loudest up to the first he
 const birds = s => 1 - ramp(s.height, ...LOW)
 const LOOPS = {
   plane: {long: 20, gain: .55, level: s => s.plane},
-  tui: {long: 97, gain: .5, level: s => birds(s) * (1 - s.night)},
-  bellbird: {long: 68, gain: .35, level: s => birds(s) * (1 - s.night)},
-  morepork: {long: 91, gain: .5, level: s => birds(s) * s.night}
+  tui: {long: 97, gain: .2, level: s => birds(s) * (1 - s.night)},
+  bellbird: {long: 68, gain: .14, level: s => birds(s) * (1 - s.night)},
+  morepork: {long: 91, gain: .2, level: s => birds(s) * s.night}
 }
 const MUSIC = .5, UNDER = .55   // the music, and what is left of it beside a plane
 const SWAP = 2.5                // how long one piece takes to fade out before the other, s
