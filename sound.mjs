@@ -14,7 +14,7 @@ const ramp = (v, a, b) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))
 const LOW = [.1, .5]            // birds are at their loudest up to the first height over the land, and gone at the second, km
 const birds = s => 1 - ramp(s.height, ...LOW)
 const LOOPS = {
-  plane: {long: 20, gain: .55, level: s => s.plane},
+  plane: {long: 20, gain: .11, level: s => s.plane},
   tui: {long: 97, gain: .1, level: s => birds(s) * (1 - s.night)},
   bellbird: {long: 68, gain: .07, level: s => birds(s) * (1 - s.night)},
   morepork: {long: 91, gain: .1, level: s => birds(s) * s.night}
