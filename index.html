@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cloud Field Guide</title>
+<title>Speed test: Cloud Field Guide</title>
 <meta name="description" content="Every kind of cloud, at its true size, over the hills of the Wairarapa. Look around it, change the light and compare it with the others.">
 <meta name="theme-color" content="#41719b">
 <link rel="icon" href="icons/icon-64.png">
@@ -16,6 +16,8 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="noindex">
+<script>try { localStorage.setItem("cloud-field-guide-entered", "yes") } catch {}</script>
 <style>
   /* The loading screen. It is written here so that it shows before any other file has come. */
   html { --s0: #477397; --s1: #6f93ae; --s2: #86a3b7; --t: #fff }
@@ -186,4 +188,5 @@
 </main>
 <script type="module" src="viewer.mjs?v=78" onerror="loadingFailed('The sky did not load. Check your connection, then reload the page.')"></script>
 <!-- Vercel Web Analytics. The address is there only on Vercel, so a local copy counts nothing. -->
-<script defer src="/_vercel/insights/script.js"></script>
+<link rel="stylesheet" href="test.css">
+<script type="module" src="test.mjs"></script>

@@ -334,7 +334,7 @@ function render(layer, at, pose, quality, scale, {edge = -1e4, torn = 0, front =
 // Storms have lightning while one is on show by itself, not on a journey, and never
 // for someone who asked for less motion.
 function flicker(layer) {
-  const on = !trip && !calm.matches
+  const on = false
   return layer.flicker = clamp((layer.flicker ?? 0) + (on ? .1 : -.1), 0, calm.matches ? 0 : 1)
 }
 const mixed = (a, b, k) => ({base: a.base + (b.base - a.base) * k, top: a.top + (b.top - a.top) * k})
@@ -798,6 +798,16 @@ function reveal() {
   classList.add('up', 'arriving'); screen.classList.add('done')
   setTimeout(() => { screen.remove(); classList.remove('arriving'); clear() }, 1150)
 }
+window.B = {
+  get ready() { return !!(up && layers?.live[0] && stage.settled) }, get size() { return [sky.width, sky.height] },
+  put(o) { chase = trip = null; state = build({cloud: 'cumulus', lighting: 'alpine', seed: 18, ...o.feature ? EXAMPLES[o.feature] : o}); here = {state, x: 0, z: 0, alt: altitudeOf(state), since: 0}; resetCamera(); t = 3; shown = ''; this.y = yaw },
+  at(i) { yaw = this.y + .012 * i; pan = [.02 * i, .02 * i, 0]; resting = restPose(here); home = homePose(here); air = mixed(here.alt, here.alt, 0); centre = [here.x + resting.target[0] - home.target[0], here.z + resting.target[2] - home.target[2]] },
+  drop() { const c = layers.live[0]; c.engine.dispose(); c.canvas.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext(); layers.live[0] = null },
+  shape: () => shapeReady(state.cloud, state.seed, state), first: () => state,
+  wait(c) { const g = c.getContext('webgl2'); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)) },
+  cloud(L, from, n) { const t0 = performance.now(); for (let i = from; i < from + n; i++) { this.at(i); render(L, here, resting, 0, 1) } this.wait(L.canvas); return performance.now() - t0 },
+  land(L, from, n) { this.at(from); const c = render(L, here, resting, 0, 1); this.wait(c); const t0 = performance.now(); for (let i = from; i < from + n; i++) { this.at(i); show([c, null], 0, resting, here.state) } this.wait(sky); return performance.now() - t0 }
+}
 export async function start() {
   meter = createMeter($('#meter')); ruler = createRuler($('#ruler')); scaleBar = createScaleBar($('#scale')); tags = createTags($('#tags')); pointer = createPointer($('#pointer'), id => FEATURES[id].name)
   try {
@@ -848,15 +858,12 @@ export async function start() {
       if (!paused && seen) t += Math.min(.1, (now - (last ?? now)) / 1000)
       last = now
       drawView(now)
-      if (up && !drag && !moving && !trip && layers.ready && same(here.state, state)) workOnPictures()
+      if (window.STOP) return window.STOPPED = true
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
     // The journeys need a second renderer. The first cloud need not wait.
     // Compiling it would make the loading screen stutter, so that is done while it waits for the click.
-    await cleared
-    layers.live[1] = await createLayer()
-    layers.ready = true
   } catch (e) {
     if (!seen) return loadingFailed(e.message)
     status.hidden = false; status.classList.remove('quiet'); status.textContent = e.message
