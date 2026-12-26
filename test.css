@@ -1,6 +1,6 @@
 #test { position: fixed; inset: 0; z-index: 99; overflow: auto; background: #20394f; color: #fff; font: 17px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; padding: max(32px, env(safe-area-inset-top) + 16px) 22px max(28px, env(safe-area-inset-bottom) + 16px); -webkit-user-select: text; user-select: text }
 #test > div { max-width: 520px; margin: 0 auto }
 #test h1 { font-size: 26px; line-height: 1.2; margin: 0 0 10px } #test p { margin: 0 0 14px; color: #d8e3ec }
-#test button { width: 100%; min-height: 52px; margin: 8px 0 12px; border: 0; border-radius: 14px; background: #fff; color: #17304a; font: 600 17px/1 inherit; font-family: inherit }
+#test button { width: 100%; min-height: 52px; margin: 8px 0 12px; border: 0; border-radius: 14px; background: #fff; color: #17304a; font-family: inherit; font-size: 17px; font-weight: 600; text-align: center; justify-content: center }
 #test button:disabled { opacity: .55 } #test progress { width: 100%; height: 8px; margin: 8px 0; accent-color: #fff }
 #test table { width: 100%; border-collapse: collapse; margin: 6px 0 16px; font-size: 14px; font-variant-numeric: tabular-nums } #test td, #test th { text-align: right; padding: 6px 0 6px 6px; border-bottom: 1px solid #ffffff24; font-weight: 400 } #test :is(td, th):first-child { text-align: left; padding-left: 0 } #test th { color: #b9cbd9 }
