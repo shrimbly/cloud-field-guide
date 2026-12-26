@@ -14,6 +14,12 @@ test('The maps have a new number when they change', () => {
   const maps = readdirSync(join(root, 'ground')).sort().map(f => 'ground/' + f)
   assert.deepEqual([+text('ground.mjs').match(/const MAPS = (\d+)/)[1], sum(maps)], [1, 'ee0437276549'])
 })
+test('The sounds have a new number when they change, and are all there', () => {
+  const files = readdirSync(join(root, 'sound')).sort()
+  assert.deepEqual([+text('sound.mjs').match(/const FILES = (\d+)/)[1], sum(files.map(f => 'sound/' + f))], [1, '53d14bec7620'])
+  const loops = [...text('sound.mjs').matchAll(/^  (\w+): \{long/gm)].map(m => m[1])
+  assert.deepEqual(files, ['day', 'night', ...loops].map(f => f + '.m4a').sort())
+})
 test('The noise has a new number when it changes', () => {
   assert.deepEqual([+text('vendor/engine/index.mjs').match(/cells\.gz\?v=(\d+)/)[1], sum(['vendor/engine/cells.gz'])], [1, 'd340846d54e3'])
   assert.equal(+text('vendor/engine/index.mjs').match(/cellBytes=(\d+)/)[1], read('vendor/engine/cells.gz').length)

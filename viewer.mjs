@@ -5,6 +5,7 @@ import {closePop, ICON, setBare} from './controls.mjs'
 import {mountDock} from './dock.mjs'
 import {mountSheet} from './sheet.mjs'
 import {small} from './screen.mjs'
+import './sound.mjs'
 
 const restore = document.querySelector('#restore')
 restore.innerHTML = ICON.hide

@@ -18,6 +18,7 @@ Built on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by [Lovis Odin](ht
 - **True scale.** Clouds sit at their real height and size, so you can see how far a storm towers over a cumulus.
 - **A real place.** The land below is the Wairarapa in New Zealand, built from survey heights and satellite images.
 - **Any light.** Choose from seven skies, from dawn to moonlight, or drag the sun yourself.
+- **Sound that follows the scene.** Quiet music by day and by night, the engines of a plane you fly beside, and New Zealand birds near the ground.
 
 ## Controls
 
@@ -48,4 +49,5 @@ To change the code, start with [How it works](docs/how-it-works.md) and the [eng
 
 - **Code:** [MIT](LICENSE). The engine in `vendor/engine` is a modified copy of Cloud Lab, [copyright Lovis Odin](vendor/LICENSE).
 - **Land:** contains data sourced from the [LINZ Data Service](https://data.linz.govt.nz/), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Heights by Geographx, satellite images from the European Space Agency and Planet. The MIT License does not cover the maps in `ground/`.
+- **Sound:** music by [Scott Buckley](https://www.scottbuckley.com.au/) and birds from the [Department of Conservation (NZ)](https://www.doc.govt.nz/nature/native-animals/birds/bird-songs-and-calls/), both adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The plane is made from [a recording](https://freesound.org/s/168079/) by unfa (CC0). The MIT License does not cover the files in `sound/`.
 - **Cloud Atlas photos:** shown in the app but not part of this repository. They belong to their photographers.

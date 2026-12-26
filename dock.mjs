@@ -3,7 +3,7 @@
 // as a picture, one click away. In the dock a picture always means a cloud. The other
 // tools are in the menu at the top. A phone has the sheet instead (sheet.mjs).
 import {api, FEATURES, genera, genusOf, lightName} from './core.mjs'
-import {ALL, arrows, el, GLYPH, ICON, kinds, lightPanel, picks, pop, say, segmented, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
+import {ALL, arrows, el, GLYPH, ICON, kinds, lightPanel, picks, pop, say, segmented, soundButton, thumb, tile, toolMenu, varietyNames} from './controls.mjs'
 import {atlasButton} from './atlas.mjs'
 
 const SCENE = {supercell: 'A single turning storm under a wide anvil', lenticular: 'A smooth lens that stands still in the wind'}
@@ -79,7 +79,7 @@ export function mountDock(root) {
     if (lamp !== glow) { lamp = glow; light.dataset.tip = glow; light.setAttribute('aria-label', `Light, ${glow}`); light.firstChild.innerHTML = s.lighting === 'moon' ? ICON.moon : ICON.sun }
     if (was !== k.genus) { was = k.genus; centre(true) }
   }
-  document.querySelector('#app').append(card); root.append(wrap, top)
+  document.querySelector('#app').append(card); root.append(wrap, soundButton('dk-tools dk-sound panel'), top)
   update(); api.watch(update); document.fonts.ready.then(seg.settle)
   new ResizeObserver(seg.settle).observe(seg)
   // In a narrow window the pictures scroll. They fade out on the side that has more.

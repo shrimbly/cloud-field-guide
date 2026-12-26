@@ -8,7 +8,7 @@ import {shapeReady} from './vendor/engine/shapes.mjs'
 import {createLayer, createStage} from './stage.mjs'
 import {blend, eyeOf, fit, fromAbove, glide, isLayer, isRoll, lookOf, overview, project, slabOf, toScene, toWorld, track} from './world.mjs'
 import {createMeter, createRuler, createScaleBar, createTags} from './meter.mjs'
-import {heightAt, LAND, loadLand, placeOf} from './ground.mjs'
+import {heightAt, LAND, loadLand, nightOf, placeOf} from './ground.mjs'
 import {skylineOf} from './horizon.mjs'
 import {createPointer} from './pointer.mjs'
 import {planeNow, planesAt} from './planes.mjs'
@@ -765,6 +765,27 @@ export const api = {
   reset() { if (!trip && resting && home && astray(resting, home)) leave(); chase = null; resetCamera(); state = {...state, ...sunOf(state.lighting)} },
   measure() { measured = !measured; document.body.classList.toggle('plain', !measured); try { localStorage.setItem(SCALE_KEY, measured ? 'on' : 'off') } catch {}; emit() },
   still() {}
+}
+
+// ---- What there is to hear (see sound.mjs) ----------------------------------------
+const SEA = -.118               // the sea lies this low, km, counted from the plain
+const LOUD = .3, FAINT = .04    // a plane is at its loudest up to this far off, km, and below the second it is not heard
+export function hearing() {
+  if (!up || !resting) return null
+  const eye = eyeOf(resting), f = direction(resting.yaw, resting.pitch), [e, n] = placeAt([eye[0], eye[2]]), land = heightAt(e, n)
+  let plane = 0
+  if (!paused) for (const p of planes) {
+    const d = p.at.map((v, i) => v - eye[i]), far = Math.hypot(...d), ahead = d.reduce((sum, v, i) => sum + v * f[i], 0) / far
+    // Behind the camera it is fainter than in the view.
+    plane = Math.max(plane, p.weight * Math.min(1, LOUD / far) * (.5 + .5 * ramp(ahead, 0, .8)))
+  }
+  return {
+    // The sun is down, or it is the moon. `night` comes on by degrees before that.
+    dark: state.lighting === 'moon' || state.elevation < 0, night: state.lighting === 'moon' ? 1 : nightOf({direct: [1]}, state.elevation),
+    // How high the camera is over the land, km. No birds sing out at sea.
+    height: land < SEA ? Infinity : eye[1] - land,
+    plane: Math.max(0, plane - FAINT) / (1 - FAINT)
+  }
 }
 
 // ---- Run --------------------------------------------------------------------

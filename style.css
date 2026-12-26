@@ -94,7 +94,7 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
 .dk-tiles { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 6px -4px -4px } .dk-tiles .tile { flex: 1 1 0; min-width: 74px } .dk-tiles .thumb { height: 52px; aspect-ratio: auto } .dk-tiles .gap { flex: none; width: 4px }
 :is(.dk-tiles, .dk-segs):is(.before, .after) { mask: linear-gradient(90deg, transparent, #000 var(--l, 0px) calc(100% - var(--r, 0px)), transparent) } :is(.dk-tiles, .dk-segs).before { --l: 28px } :is(.dk-tiles, .dk-segs).after { --r: 28px }
 :is(.dk, .picks) .tile .name { padding: 6px 0 0; font-size: 12px; line-height: 16px; letter-spacing: -.015em; text-align: center; overflow: visible }
-.dk-tools { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50% } .dk-tools svg { width: 18px; height: 18px }
+.dk-tools { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50% } .dk-tools svg { width: 18px; height: 18px } .dk-sound { right: 62px }
 .menu.named { width: 224px } .menu.named button { height: 36px; padding: 0 12px 0 10px }
 /* Credits, in place of the menu. */
 .menu .rule { height: 1px; margin: 6px 10px; background: var(--hair) }
@@ -121,7 +121,7 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
 /* Fingers need 44 px. */
 @media (pointer: coarse), (max-width: 760px), (max-height: 480px) {
   #restore { width: 44px; height: 44px }
-  .dk-top, .dk-top button, .dk-segs .seg button { height: 44px } .dk-segs { padding-block: 0 } .seg button { height: 44px; padding-block: 0 } .seg .mark { inset-block: 4px } .dk-info { width: 44px; height: 44px } .dk .dk-info { width: 44px; height: 44px; margin-block: -12px } .dk-tools { width: 44px; height: 44px } .menu.named button { height: 44px } .credits :is(.maker, .who) a { height: 44px } .credits .maker a + a { width: 44px }
+  .dk-top, .dk-top button, .dk-segs .seg button { height: 44px } .dk-segs { padding-block: 0 } .seg button { height: 44px; padding-block: 0 } .seg .mark { inset-block: 4px } .dk-info { width: 44px; height: 44px } .dk .dk-info { width: 44px; height: 44px; margin-block: -12px } .dk-tools { width: 44px; height: 44px } .dk-sound { right: 66px } .menu.named button { height: 44px } .credits :is(.maker, .who) a { height: 44px } .credits .maker a + a { width: 44px }
   body:not(.bare) :is(.scale, .meter) { bottom: calc(180px + env(safe-area-inset-bottom, 0px)) }
 }
 /* A phone, upright or sideways (see screen.mjs). The sides keep clear of the notch.
@@ -163,7 +163,7 @@ body:not(.bare) #view { top: -90px } body:not(.bare) :is(.scale, .meter) { botto
   /* Words that must be read over any sky stand on a soft dark ground. */
   .scale { filter: none; background: rgb(12 22 42 / .42); border-radius: 10px; padding: 6px 8px 7px; translate: 8px 7px }
   .scale { transition: opacity .15s } #app:has(.meter.told) .scale { opacity: 0 }
-  .sh-resume { right: calc(var(--right) + 52px) } .sh-resume[hidden] { display: none }
+  .sh-sound { right: calc(var(--right) + 52px) } .sh-resume { right: calc(var(--right) + 104px) } .sh-resume[hidden] { display: none }
   .pointer.mute :is(p, .line) { visibility: hidden }
   .credits { width: min(316px, 100vw - 36px); font-size: 15px; line-height: 20px } .menu.named kbd { display: none } .menu.named { width: 220px; font-size: 15px } .menu.named button { min-height: 46px; padding: 0 12px }
 

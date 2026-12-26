@@ -3,6 +3,7 @@
 // the colour.
 import {api, clouds, EXAMPLES, FEATURES, genera, genusOf, LEVELS, lighting, lightName, scenesOf, shot, SPECIES, VARIETIES, varietiesFor} from './core.mjs'
 import {elevationAt, paintSky, riseOf} from './horizon.mjs'
+import {sound} from './sound.mjs'
 
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild }
 export const say = (e, text) => { if (e.textContent !== text) e.textContent = text }
@@ -21,6 +22,8 @@ export const ICON = {
   moon: draw('<path d="M13.1 9.6A5.6 5.6 0 0 1 6.4 2.9a5.6 5.6 0 1 0 6.7 6.7z"/>'),
   info: draw('<circle cx="8" cy="8" r="5.75"/><path d="M8 7.6v3.2M8 5.2v.01"/>'),
   more: draw('<path d="M3.5 8v.01M8 8v.01M12.5 8v.01" stroke-width="2.2"/>'),
+  sound: draw('<path d="M2.5 6.1v3.8h2.2l3.3 2.6v-9L4.7 6.1zM10.4 6.2a2.6 2.6 0 0 1 0 3.6M12.2 4.4a5.1 5.1 0 0 1 0 7.2"/>'),
+  silent: draw('<path d="M2.5 6.1v3.8h2.2l3.3 2.6v-9L4.7 6.1zM10.6 6.3l3.2 3.4M13.8 6.3l-3.2 3.4"/>'),
   hide: draw('<path d="M2.5 3.5h11v9h-11zM6.25 3.5v9"/>'),
   credits: draw('<path d="M8 13.25S2.5 10.2 2.5 6.4A2.9 2.9 0 0 1 8 5.1a2.9 2.9 0 0 1 5.5 1.3c0 3.8-5.5 6.85-5.5 6.85z"/>')
 }
@@ -48,6 +51,13 @@ export const toolMenu = names => () => {
   }
   arrows(root)
   return root
+}
+// Turns the sound on and off. The picture is of how it is now.
+export function soundButton(className) {
+  const b = el(`<button class="sound ${className}" aria-label="Sound"></button>`)
+  const update = () => { b.innerHTML = sound.on ? ICON.sound : ICON.silent; b.setAttribute('aria-pressed', sound.on); b.dataset.tip = sound.on ? 'Sound off' : 'Sound on' }
+  b.onclick = sound.toggle; update(); sound.watch(update)
+  return b
 }
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input')) return
@@ -274,7 +284,8 @@ export const lightPanel = onEnd => {
 }
 
 // ---- Credits: who made this, and what it is made from ------------------------------
-// The land is credited only here, in the words LINZ asks for, so that part has to stay.
+// The land and the sound are credited only here, in the words their licences ask for, so those
+// parts have to stay.
 const mark = d => `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`
 const X = mark('M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z')
 const GITHUB = mark('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12')
@@ -288,6 +299,10 @@ const creditsPanel = () => el(`<div class="credits" role="dialog" aria-label="Cr
   <p>${link('https://cloudatlas.wmo.int/', 'International Cloud Atlas')}, World Meteorological Organization. Each photo belongs to its photographer, named beside it.</p>
   <h2>Land</h2>
   <p>The Wairarapa. Contains data sourced from the ${link('https://data.linz.govt.nz/', 'LINZ Data Service')} licensed for reuse under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, changed for this app: heights made by Geographx, and satellite photos from the European Space Agency and Planet.</p>
+  <h2>Sound</h2>
+  <p>Music: ${link('https://www.scottbuckley.com.au/library/solace/', 'Solace')} and ${link('https://www.scottbuckley.com.au/library/cobalt/', 'Cobalt')} by Scott Buckley, under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, made quieter.</p>
+  <p>Birds: tūī, bellbird and morepork. Source: ${link('https://www.doc.govt.nz/nature/native-animals/birds/bird-songs-and-calls/', 'Department of Conservation (NZ)')}, under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, cut and filtered into loops.</p>
+  <p>Plane: made from ${link('https://freesound.org/s/168079/', 'Jet Flyby 1')} by unfa, public domain (CC0).</p>
 </div>`)
 
 // ---- A segmented control whose marker slides to the choice -------------------------
