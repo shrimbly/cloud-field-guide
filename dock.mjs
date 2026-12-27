@@ -57,7 +57,7 @@ export function mountDock(root) {
   }
   seg.addEventListener('pointerover', e => {
     const b = e.pointerType === 'mouse' && e.target.closest('button'); clearTimeout(wait)
-    if (b) card.classList.contains('on') ? show(b) : wait = setTimeout(() => show(b), 250)
+    if (b) card.classList.contains('on') ? show(b) : wait = setTimeout(() => show(b), 500)
   })
   seg.addEventListener('pointerleave', hide); seg.addEventListener('pointerdown', hide); seg.addEventListener('focusout', hide)
   seg.addEventListener('focusin', e => e.target.matches(':focus-visible') && show(e.target))
