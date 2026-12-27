@@ -239,6 +239,7 @@ const BEYOND = 10               // how far past the edge of the maps, km
 const CEILING = 20              // the highest the view can be taken, km: well above every cloud
 function move(right, ahead, up = 0) {
   if (trip || chase) return
+  moved()
   const s = Math.sin(yaw), c = Math.cos(yaw), home = eyeOf(homePose(here)), [x, y, z] = home, to = [pan[0] + right * c + ahead * s, pan[1] - right * s + ahead * c]
   const [e0, n0] = placeAt([x, z]), [e, n] = placeAt([x + to[0], z + to[1]]), [w, o, u, v] = LAND
   // A view that starts out past the edge may stay there.
@@ -258,6 +259,8 @@ const BLUR = 70                 // over how long the grain is averaged out meanw
 const turned = () => Math.atan2(Math.sin(yaw - base.yaw), Math.cos(yaw - base.yaw))
 const HILL = .5                 // the highest hill it may be lifted over, km
 let idled, ways = {}
+const moved = () => idle.touch(performance.now())
+const stays = () => idle.on && !resized(here.state, state) && !reframed(here.state, state)
 // How far it may turn to the left and to the right of the first bearing, and up and down,
 // from the pitch it was left at. High ground ends the way too, where the eye would have to
 // go up into the layer to pass over it.
@@ -276,9 +279,8 @@ function waysOf(left) {
 function drift(now) {
   const dt = Math.min(.05, (now - (idled ?? now)) / 1000)
   idled = now
-  if (paused || trip || chase || focus || drag || walking || !same(here.state, state)) return idle.touch()
-  // On the first visit it waits for the controls to be there, and for the second engine, which holds up the picture.
-  if (!up || !layers.ready || calm.matches || document.body.classList.contains('arriving')) return idle.hold()
+  // Other light, or a variety, dissolves over the view, and that goes on turning.
+  if (!up || calm.matches || paused || chase || focus || drag || held.size || (trip ? !trip.stays : !same(here.state, state) && !stays())) return idle.hold()
   const {sides, band} = waysOf(idle.on ? ways.left : pitch), [a, b] = idle.step(now, dt, {off: turned(), sides, pitch, band})
   yaw += a; pitch += b
 }
@@ -323,7 +325,7 @@ function depart(now) {
   if (!changed) to.since = from.since
   if (strayed) { leave(); resting = home }
   const far = !calm.matches && changed && (g !== h || TOWERS.includes(g) || isLayer(from.state) !== isLayer(state))
-  trip = {from, to, far, start: null, pose: resting, bar, centre, wait: strayed ? FADE : 0}
+  trip = {from, to, far, start: null, pose: resting, bar, centre, wait: strayed ? FADE : 0, stays: stays()}
   const seen = home ?? resting
   sharpness = clamp(SHARP * Math.sqrt(36 / beat()), SOFT, SHARP)
   focus = null; sky.classList.remove('back')
@@ -401,7 +403,7 @@ function drawView(now) {
     // Dragging the sun changes the state without starting anything.
     if (!due) here.state = state
     // The camera already belongs to the new cloud.
-    if (!due || !resting) { home = homePose(here); resting = chased(refocused(restPose(here), now), now) }
+    if (!due || !resting || stays()) { home = homePose(here); resting = chased(refocused(restPose(here), now), now) }
     const pose = resting, stands = JSON.stringify(pose)
     moving = stands !== place; place = stands
     air = mixed(here.alt, here.alt, 0)
@@ -464,7 +466,7 @@ function drawView(now) {
   if (!trip.far) {
     shift(k)
     const e = ease(clamp(ms / trip.total, 0, 1))
-    pose = calm.matches ? null : chase ? goal : blend(trip.pose, goal, e)
+    pose = calm.matches ? null : chase ? goal : blend(trip.stays ? restPose(from) : trip.pose, goal, e)
     if (chase) centre = chase.centre
     air = mixed(from.alt, to.alt, e)
     // What cannot be seen is not drawn.
@@ -561,7 +563,7 @@ export const shot = (img, opts) => showPicture(img, scene({seed: state.seed, lig
 // has its own control, or hold Shift.
 let drag = null, apart = 0, sliding = false
 const held = new Map()
-const zoomBy = k => chase ? chase.zoom = clamp(chase.zoom * k, .5, 6) : zoom = Math.max(.3, Math.min(3, zoom * k))
+const zoomBy = k => (moved(), chase) ? chase.zoom = clamp(chase.zoom * k, .5, 6) : zoom = Math.max(.3, Math.min(3, zoom * k))
 // The middle of the fingers, and how far apart they are.
 function grip() {
   const [a, b] = held.values()
@@ -639,6 +641,7 @@ function startChase(plane) {
 }
 function unchase() {
   if (!chase || chase.back) return
+  moved()
   // With the plane out of the view of the cloud, there is no way back that shows both.
   const rest = restPose(here), eye = eyeOf(rest), at = planeNow(chase.plane, t), f = direction(rest.yaw, rest.pitch), w = aspect()
   const ahead = at.reduce((sum, v, i) => sum + (v - eye[i]) * f[i], 0), [x, y] = project(rest, eye, at, w, 1)
@@ -674,6 +677,7 @@ function clearAt(x, y) {
   return lens.getImageData(0, 0, 1, 1).data[3] / 255
 }
 function refocus() {
+  moved()
   const from = resting, eye = eyeOf(from), at = home.target
   if (placed(here.state)) {
     const [dx, dy, dz] = at.map((v, i) => v - eye[i]), bearing = Math.atan2(dx, dz)
@@ -737,7 +741,7 @@ sky.onpointermove = e => {
   else if (e.shiftKey) api.sun(state.bearing + dx * .25, state.elevation - dy * .15)
   // The near side of the cloud follows the pointer.
   else if (chase) { chase.yaw += dx * .004; chase.pitch = clamp(chase.pitch - dy * .004, -1.3, 1.3) }
-  else { yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
+  else { moved(); yaw += dx * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * .004)) }
 }
 // On a phone, a tap on the sky hurries a journey along. With the sheet up it only
 // puts the sheet away.
@@ -747,7 +751,7 @@ sky.onpointerup = sky.onpointercancel = e => { held.delete(e.pointerId); grip();
 // them, and a pinch as a wheel with Ctrl.
 let notched = false, rolled = -1e4
 sky.addEventListener('wheel', e => {
-  e.preventDefault(); idle.touch()
+  e.preventDefault()
   if (e.timeStamp - rolled > 250) notched = e.deltaMode !== 0 || !e.deltaX && Math.abs(e.wheelDeltaY ?? 120) >= 120 && e.wheelDeltaY % 120 === 0
   rolled = e.timeStamp
   if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(e.deltaY * .01))
@@ -801,12 +805,12 @@ export const api = {
   },
   pickExample: id => state.example === id || set(EXAMPLES[id]),
   pickScene: id => set({cloud: id, species: undefined, varieties: []}),
-  sun(bearing, elevation) { idle.touch(); state = {...state, bearing, elevation: Math.max(-2, Math.min(85, elevation))} },
+  sun(bearing, elevation) { state = {...state, bearing, elevation: Math.max(-2, Math.min(85, elevation))} },
   skyline: () => skylineOf(heightAt, placeAt(centre)),
   holdSun(on) { drag = on ? [0, 0] : null },
   shuffle: () => set({seed: Math.floor(Math.random() * 1000)}, {keepCamera: true}),
   pause() { paused = !paused; emit() },
-  reset() { idle.touch(); if (!trip && resting && home && astray(resting, home)) leave(); chase = null; resetCamera(); state = {...state, ...sunOf(state.lighting)} },
+  reset() { moved(); if (!trip && resting && home && astray(resting, home)) leave(); chase = null; resetCamera(); state = {...state, ...sunOf(state.lighting)} },
   measure() { measured = !measured; document.body.classList.toggle('plain', !measured); try { localStorage.setItem(SCALE_KEY, measured ? 'on' : 'off') } catch {}; emit() },
   still() {}
 }

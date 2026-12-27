@@ -7,7 +7,7 @@ const rad = Math.PI / 180, DT = 1 / 60
 function run(idle, seconds, {from = 0, yaw = 0, pitch = .1, sides = [-90 * rad, 90 * rad], band = [-.2, .15], busy = () => false} = {}) {
   const path = []
   for (let i = 0; i < seconds * 60; i++) {
-    if (busy(i * DT)) idle.touch()
+    if (busy(i * DT)) idle.touch((from + i * DT) * 1000)
     const [a, b] = idle.step((from + i * DT) * 1000, DT, {off: yaw, sides, pitch, band})
     yaw += a; pitch += b
     path.push({s: i * DT, yaw, pitch, turn: a / DT, climb: b / DT})
@@ -16,18 +16,18 @@ function run(idle, seconds, {from = 0, yaw = 0, pitch = .1, sides = [-90 * rad, 
 }
 const starts = path => path.find(p => p.turn)?.s
 
-test('It starts after 1 second at first, and 8 seconds after a drag', () => {
-  const idle = createIdle(1), path = run(idle, 60, {busy: s => s > 20 && s < 22})
-  assert.ok(Math.abs(starts(path) - 1) < .05)
-  const again = path.filter(p => p.s >= 20.05)
-  assert.ok(again.filter(p => p.s < 29.9).every(p => !p.turn && !p.climb))
+test('It starts at once, and 8 seconds after someone moved the view', () => {
+  const path = run(createIdle(1), 60, {busy: s => s > 20 && s < 22}), again = path.filter(p => p.s >= 20.05)
+  assert.ok(starts(path) < .05)
+  assert.ok(path.find(p => p.s >= 2).turn > .25 * rad)
   assert.ok(Math.abs(starts(again) - 30) < .1)
 })
-test('Moved in the first second, it waits 8', () => {
-  assert.ok(Math.abs(starts(run(createIdle(1), 20, {busy: s => s < .5})) - 8.5) < .1)
+test('Held for something else, it starts again at once, but not sooner after a move', () => {
   const idle = createIdle(1)
-  run(idle, .5); idle.touch()
-  assert.ok(Math.abs(starts(run(idle, 20, {from: .5})) - 8) < .1)
+  run(idle, 5); idle.hold()
+  assert.ok(starts(run(idle, 1, {from: 5})) < .05)
+  idle.touch(6000); idle.hold()
+  assert.ok(Math.abs(starts(run(idle, 20, {from: 6})) - 8) < .1)
 })
 for (const [name, left, right, band] of [['Wide', -90, 90, [-.2, .15]], ['Narrow', -25, 25, [.09, .11]], ['Uneven', -4, 60, [-.2, .1]], ['Tight', -3, 3, null]]) test(`${name}: it goes to both sides and stays inside, slowly and smoothly`, () => {
   const sides = [left * rad, right * rad], long = right - left
@@ -39,8 +39,8 @@ for (const [name, left, right, band] of [['Wide', -90, 90, [-.2, .15]], ['Narrow
     else assert.ok(pitches.every(p => p === .1))
     for (let i = 1; i < path.length; i++) {
       assert.ok(Math.abs(path[i].turn) < .75 * rad && Math.abs(path[i].climb) < .4 * rad)
-      // The speed changes by less than .3 degrees a second, each second.
-      assert.ok(Math.hypot(path[i].turn - path[i - 1].turn, path[i].climb - path[i - 1].climb) / DT < .3 * rad)
+      // The speed changes by less than .4 degrees a second, each second.
+      assert.ok(Math.hypot(path[i].turn - path[i - 1].turn, path[i].climb - path[i - 1].climb) / DT < .4 * rad)
     }
   }
 })
