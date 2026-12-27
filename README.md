@@ -18,7 +18,6 @@ Built on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by [Lovis Odin](ht
 - **True scale.** Clouds sit at their real height and size, so you can see how far a storm towers over a cumulus.
 - **A real place.** The land below is the Wairarapa in New Zealand, built from survey heights and satellite images.
 - **Any light.** Choose from seven skies, from dawn to moonlight, or drag the sun yourself.
-- **Sound that follows the scene.** Quiet music by day and by night, the engines of a plane you fly beside, and New Zealand birds near the ground.
 
 ## Controls
 
